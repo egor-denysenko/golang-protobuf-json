@@ -1,0 +1,98 @@
+syntax = "proto3";
+
+package bench.v1;
+
+option go_package = "github.com/tillknuesting/golang-protobuf-json/gen/pb;pb";
+
+// Scenario 1: small event — Kafka/API event, analytics click, ~1 record per message.
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_CLICK = 1;
+  EVENT_TYPE_PURCHASE = 2;
+  EVENT_TYPE_LOGIN = 3;
+  EVENT_TYPE_LOGOUT = 4;
+}
+
+message SmallEvent {
+  uint64 id = 1;
+  EventType type = 2;
+  int64 ts_unix_ms = 3;
+  uint64 user_id = 4;
+  string session_id = 5;
+  string page = 6;
+  string referrer = 7;
+  bool is_bot = 8;
+  double value = 9;
+  map<string, string> attrs = 10;
+}
+
+// Scenario 2: medium nested document — e-commerce order / REST resource.
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PENDING = 1;
+  ORDER_STATUS_PAID = 2;
+  ORDER_STATUS_SHIPPED = 3;
+  ORDER_STATUS_DELIVERED = 4;
+}
+
+message Address {
+  string street = 1;
+  string city = 2;
+  string zip = 3;
+  string country = 4;
+}
+
+message Customer {
+  uint64 id = 1;
+  string name = 2;
+  string email = 3;
+  Address address = 4;
+  int32 loyalty_tier = 5;
+}
+
+message LineItem {
+  string sku = 1;
+  string name = 2;
+  int32 quantity = 3;
+  int64 unit_price_cents = 4;
+  double discount_pct = 5;
+}
+
+message MediumOrder {
+  string order_id = 1;
+  OrderStatus status = 2;
+  int64 created_unix_ms = 3;
+  Customer customer = 4;
+  repeated LineItem items = 5;
+  int64 total_cents = 6;
+  string currency = 7;
+  map<string, string> metadata = 8;
+  repeated string tags = 9;
+}
+
+// Scenario 3: large batch — list API / bulk import, 500 small events.
+message EventBatch {
+  repeated SmallEvent events = 1;
+}
+
+// Scenario 4: numeric-heavy — IoT/telemetry time series, packed repeated scalars.
+message Telemetry {
+  string device_id = 1;
+  int64 ts_unix_ms = 2;
+  int32 sample_rate_hz = 3;
+  repeated double readings = 4;
+  repeated int64 timestamps_ms = 5;
+  repeated float temperatures = 6;
+}
+
+// Scenario 5: string/map-heavy — structured log entry.
+message LogEntry {
+  int64 ts_unix_ms = 1;
+  string level = 2;
+  string service = 3;
+  string message = 4;
+  string trace_id = 5;
+  string stack = 6;
+  map<string, string> fields = 7;
+  repeated string tags = 8;
+}

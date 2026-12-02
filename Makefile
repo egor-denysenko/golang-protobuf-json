@@ -1,0 +1,34 @@
+.PHONY: all gen test bench bench-short report charts sizes vet
+
+all: vet test report charts
+
+## Regenerate protobuf + vtprotobuf + easyjson code (needs protoc, see scripts/gen.sh)
+gen:
+	./scripts/gen.sh
+
+vet:
+	go vet ./...
+
+## Correctness (round-trip equality x45, vt<->official interop, wire sizes)
+test:
+	go test ./... -count=1
+
+sizes:
+	go test ./bench/ -run TestWireSizes -v -count=1
+
+## Full benchmark suite -> results/bench.txt (slow on small machines)
+bench:
+	mkdir -p results
+	go test ./bench/ -bench=. -benchmem -benchtime=1s -count=3 -timeout=30m | tee results/bench.txt
+
+## Quick smoke benchmark (indicative only)
+bench-short:
+	go test ./bench/ -bench=. -benchmem -benchtime=200ms -count=1 -timeout=15m
+
+## Aggregated markdown tables -> RESULTS.md
+report:
+	go run ./cmd/report -out RESULTS.md -duration=300ms -runs=3
+
+## Regenerate charts/*.svg from RESULTS.md
+charts:
+	go run ./cmd/charts

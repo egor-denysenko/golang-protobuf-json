@@ -1,0 +1,470 @@
+// Command charts renders SVG charts from RESULTS.md (produced by
+// cmd/report) into charts/. No dependencies beyond the stdlib, so the
+// charts in the README can be regenerated anywhere Go runs:
+//
+//	go run ./cmd/report -out RESULTS.md && go run ./cmd/charts
+package main
+
+import (
+	"flag"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type row struct {
+	codec, format              string
+	wire, gz                   float64
+	mNs, mMBs, mB, mAllocs     float64
+	uNs, uMBs, uB, uAllocs, rt float64
+}
+
+type scenario struct {
+	name, desc string
+	rows       []row // sorted by round-trip (as in RESULTS.md)
+	byCodec    map[string]row
+}
+
+var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "protobuf", "vtprotobuf", "protojson"}
+
+var colors = map[string]string{
+	"stdjson": "#4e79a7", "jsonv2": "#76b7b2", "goccy": "#2f6fd0",
+	"sonic": "#7b7fd4", "segmentio": "#9bb7d9", "easyjson": "#5aa9e6",
+	"protobuf": "#e07b39", "vtprotobuf": "#3d9970", "protojson": "#b0a6a0",
+}
+
+func parseResults(path string) ([]*scenario, string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	machine, goLine := "", ""
+	var out []*scenario
+	var cur *scenario
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "- Machine: ") {
+			machine = strings.TrimSpace(strings.TrimPrefix(line, "- Machine: "))
+		}
+		if strings.HasPrefix(line, "- Go: ") {
+			goLine = strings.TrimSpace(strings.TrimPrefix(line, "- Go: "))
+		}
+		if strings.HasPrefix(line, "## ") {
+			name, desc, _ := strings.Cut(strings.TrimPrefix(line, "## "), " — ")
+			cur = &scenario{name: name, desc: desc, byCodec: map[string]row{}}
+			out = append(out, cur)
+			continue
+		}
+		if cur == nil || !strings.HasPrefix(line, "| ") || strings.Contains(line, "Codec") || strings.Contains(line, "---") {
+			continue
+		}
+		f := strings.Split(strings.Trim(line, "|"), "|")
+		if len(f) != 13 {
+			continue
+		}
+		num := func(i int) float64 {
+			v, _ := strconv.ParseFloat(strings.TrimSpace(f[i]), 64)
+			return v
+		}
+		r := row{
+			codec: strings.TrimSpace(f[0]), format: strings.TrimSpace(f[1]),
+			wire: num(2), gz: num(3),
+			mNs: num(4), mMBs: num(5), mB: num(6), mAllocs: num(7),
+			uNs: num(8), uMBs: num(9), uB: num(10), uAllocs: num(11), rt: num(12),
+		}
+		cur.rows = append(cur.rows, r)
+		cur.byCodec[r.codec] = r
+	}
+	if len(out) == 0 {
+		return nil, "", fmt.Errorf("no scenarios found in %s", path)
+	}
+	return out, machine + " · " + goLine, nil
+}
+
+// --- tiny SVG builder -------------------------------------------------
+
+const fontFam = "DejaVu Sans, Helvetica, Arial, sans-serif"
+
+type svg struct{ b strings.Builder }
+
+func newSVG(w, h int, title string) *svg {
+	s := &svg{}
+	fmt.Fprintf(&s.b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="%s">`+"\n", w, h, w, h, fontFam)
+	fmt.Fprintf(&s.b, "<title>%s</title>\n", esc(title))
+	fmt.Fprintf(&s.b, `<rect x="0" y="0" width="%d" height="%d" fill="#ffffff"/>`+"\n", w, h)
+	return s
+}
+
+func esc(s string) string {
+	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+	return r.Replace(s)
+}
+
+func (s *svg) rect(x, y, w, h float64, fill string, rx float64) {
+	fmt.Fprintf(&s.b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" rx="%.1f"/>`+"\n", x, y, w, h, fill, rx)
+}
+
+func (s *svg) line(x1, y1, x2, y2 float64, stroke string, width float64, dash bool) {
+	d := ""
+	if dash {
+		d = ` stroke-dasharray="3 4"`
+	}
+	fmt.Fprintf(&s.b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"%s/>`+"\n", x1, y1, x2, y2, stroke, width, d)
+}
+
+// anchor: start|middle|end
+func (s *svg) text(x, y float64, str, anchor string, size float64, fill string, bold bool) {
+	w := "normal"
+	if bold {
+		w = "bold"
+	}
+	fmt.Fprintf(&s.b, `<text x="%.1f" y="%.1f" text-anchor="%s" font-size="%.0f" fill="%s" font-weight="%s">%s</text>`+"\n", x, y, anchor, size, fill, w, esc(str))
+}
+
+func (s *svg) done(path string) error {
+	s.b.WriteString("</svg>\n")
+	return os.WriteFile(path, []byte(s.b.String()), 0o644)
+}
+
+func humanNs(ns float64) string {
+	switch {
+	case ns >= 1e6:
+		return trimFloat(ns/1e6) + " ms"
+	case ns >= 1e3:
+		return trimFloat(ns/1e3) + " µs"
+	default:
+		return trimFloat(ns) + " ns"
+	}
+}
+
+func humanBytes(b float64) string {
+	if b >= 1e6 {
+		return trimFloat(b/1e6) + " MB"
+	}
+	if b >= 1000 {
+		return trimFloat(b/1000) + " KB"
+	}
+	return fmt.Sprintf("%.0f B", b)
+}
+
+func trimFloat(v float64) string {
+	if v >= 100 {
+		return fmt.Sprintf("%.0f", v)
+	}
+	if v >= 10 {
+		return fmt.Sprintf("%.1f", v)
+	}
+	return fmt.Sprintf("%.2f", v)
+}
+
+// --- helpers for log scales ------------------------------------------
+
+func logRange(vals []float64) (lo, hi float64) {
+	mn, mx := math.Inf(1), math.Inf(-1)
+	for _, v := range vals {
+		if v > 0 && v < mn {
+			mn = v
+		}
+		if v > mx {
+			mx = v
+		}
+	}
+	lo = math.Floor(math.Log10(mn))
+	hi = math.Ceil(math.Log10(mx))
+	if hi-lo < 1 {
+		hi = lo + 1
+	}
+	return lo, hi
+}
+
+// logX maps v into [x0, x1] logarithmically given decade range lo..hi.
+func logX(v, lo, hi, x0, x1 float64) float64 {
+	if v <= 0 {
+		v = math.Pow(10, lo)
+	}
+	return x0 + (math.Log10(v)-lo)/(hi-lo)*(x1-x0)
+}
+
+func header(s *svg, w float64, title, subtitle string) {
+	s.text(28, 34, title, "start", 21, "#111827", true)
+	s.text(28, 56, subtitle, "start", 12.5, "#6b7280", false)
+}
+
+func footer(s *svg, w, h float64, note, machine string) {
+	s.text(28, h-12, note, "start", 10.5, "#9ca3af", false)
+	s.text(w-28, h-12, machine, "end", 10.5, "#9ca3af", false)
+}
+
+// chartRoundTrip: one panel per scenario, horizontal bars sorted fastest
+// first, independent log scales with labelled decade gridlines.
+func chartRoundTrip(sc []*scenario, machine, path string) error {
+	const W = 1100
+	const left, right = 215.0, 990.0
+	barH, gap := 17.0, 5.0
+	panelH := 34.0 + 9*(barH+gap) + 26.0
+	H := int(84 + float64(len(sc))*panelH + 34)
+	s := newSVG(W, H, "Round-trip time by scenario and codec")
+	header(s, W, "Round-trip time — marshal + unmarshal (log scale, lower is better)",
+		"Same logical payload in every codec · min of 3 calibrated runs from RESULTS.md · see README for methodology")
+	y := 74.0
+	for _, scen := range sc {
+		rows := append([]row(nil), scen.rows...)
+		sort.Slice(rows, func(i, j int) bool { return rows[i].rt < rows[j].rt })
+		vals := make([]float64, len(rows))
+		for i, r := range rows {
+			vals[i] = r.rt
+		}
+		lo, hi := logRange(vals)
+		s.text(left, y+16, scen.name, "start", 14, "#111827", true)
+		s.text(left+150, y+16, "— "+scen.desc+" · JSON "+humanBytes(scen.byCodec["stdjson"].wire)+" / Protobuf "+humanBytes(scen.byCodec["protobuf"].wire), "start", 11, "#6b7280", false)
+		top := y + 26
+		bottom := top + float64(len(rows))*(barH+gap) - gap
+		for d := lo; d <= hi; d++ {
+			gx := logX(math.Pow(10, d), lo, hi, left, right)
+			s.line(gx, top, gx, bottom, "#e5e7eb", 1, false)
+			s.text(gx, bottom+16, humanNs(math.Pow(10, d)), "middle", 10, "#9ca3af", false)
+		}
+		for i, r := range rows {
+			by := top + float64(i)*(barH+gap)
+			// left label runs off the panel edge into the margin
+			s.text(left-10, by+barH/2+4, r.codec, "end", 11.5, "#374151", i == 0)
+			bw := math.Max(logX(r.rt, lo, hi, left, right)-left, 3)
+			s.rect(left, by, bw, barH, colors[r.codec], 3)
+			s.text(left+bw+7, by+barH/2+4, humanNs(r.rt), "start", 11, "#374151", i == 0)
+		}
+		y += panelH
+	}
+	footer(s, W, float64(H), "Colours: blue = JSON libraries · orange/green = Protobuf · grey = protojson. Bars sorted fastest first per panel.", machine)
+	return s.done(path)
+}
+
+// chartWireSize: grouped vertical bars, log scale.
+func chartWireSize(sc []*scenario, machine, path string) error {
+	const W, H = 1100, 560
+	series := []struct {
+		name, codec, color string
+		gz                 bool
+	}{
+		{"JSON", "stdjson", "#2f6fd0", false},
+		{"Protobuf", "protobuf", "#3d9970", false},
+		{"JSON + gzip", "stdjson", "#9bb7d9", true},
+		{"Protobuf + gzip", "protobuf", "#a7d7c5", true},
+	}
+	s := newSVG(W, H, "Wire size by scenario")
+	header(s, W, "Wire size — raw and gzipped (log scale, lower is better)",
+		"Protobuf is 50–93% of JSON raw; gzip closes the gap and can reverse it on repetitive payloads")
+	// legend
+	lx := 28.0
+	for _, sr := range series {
+		s.rect(lx, 70, 12, 12, sr.color, 2)
+		s.text(lx+17, 81, sr.name, "start", 11.5, "#374151", false)
+		lx += 17 + float64(len(sr.name))*6.8 + 26
+	}
+	var vals []float64
+	for _, scen := range sc {
+		for _, sr := range series {
+			r := scen.byCodec[sr.codec]
+			if sr.gz {
+				vals = append(vals, r.gz)
+			} else {
+				vals = append(vals, r.wire)
+			}
+		}
+	}
+	lo, hi := logRange(vals)
+	base, top := 470.0, 110.0
+	yOf := func(v float64) float64 { return base - (math.Log10(v)-lo)/(hi-lo)*(base-top) }
+	for d := lo; d <= hi; d++ {
+		gy := yOf(math.Pow(10, d))
+		s.line(95, gy, 1065, gy, "#e5e7eb", 1, false)
+		s.text(88, gy+4, humanBytes(math.Pow(10, d)), "end", 10.5, "#9ca3af", false)
+	}
+	s.line(95, base, 1065, base, "#d1d5db", 1.2, false)
+	groupW := (1065 - 95) / float64(len(sc))
+	barW := 33.0
+	for gi, scen := range sc {
+		gx := 95 + float64(gi)*groupW
+		cx := gx + (groupW-barW*float64(len(series))-6*3)/2
+		for si, sr := range series {
+			r := scen.byCodec[sr.codec]
+			v := r.wire
+			if sr.gz {
+				v = r.gz
+			}
+			x := cx + float64(si)*(barW+6)
+			y := yOf(v)
+			s.rect(x, y, barW, base-y, sr.color, 3)
+			s.text(x+barW/2, y-5, humanBytes(v), "middle", 9.5, "#374151", false)
+		}
+		ratio := 100 * scen.byCodec["protobuf"].wire / scen.byCodec["stdjson"].wire
+		s.text(gx+groupW/2, base+20, scen.name, "middle", 12.5, "#111827", true)
+		s.text(gx+groupW/2, base+37, fmt.Sprintf("Protobuf = %.0f%% of JSON", ratio), "middle", 10.5, "#6b7280", false)
+	}
+	footer(s, W, H, "gzip at default compression. Note LargeBatch: gzipped JSON is smaller than gzipped Protobuf.", machine)
+	return s.done(path)
+}
+
+// heatColor maps a speedup (vs stdjson) to a red→pale→green fill, log-scaled.
+func heatColor(x float64) string {
+	t := math.Log2(math.Max(x, 0.05)) // 0.3→-1.7, 1→0, 16→4
+	if t >= 0 {
+		k := math.Min(t/4, 1)
+		return mix("#f4f7f2", "#1f8a4c", k)
+	}
+	k := math.Min(-t/1.8, 1)
+	return mix("#f7f4f2", "#c2410c", k)
+}
+
+func mix(a, b string, k float64) string {
+	pa, pb := parseHex(a), parseHex(b)
+	var out [3]int
+	for i := 0; i < 3; i++ {
+		out[i] = int(float64(pa[i]) + (float64(pb[i])-float64(pa[i]))*k)
+	}
+	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
+}
+
+func parseHex(h string) [3]int {
+	v, _ := strconv.ParseInt(strings.TrimPrefix(h, "#"), 16, 32)
+	return [3]int{int(v >> 16 & 0xff), int(v >> 8 & 0xff), int(v & 0xff)}
+}
+
+// chartSpeedup: heatmap of round-trip speedup vs stdlib JSON.
+func chartSpeedup(sc []*scenario, machine, path string) error {
+	const W = 1100
+	left, top := 200.0, 118.0
+	cellW := (1045 - left) / float64(len(sc))
+	cellH := 34.0
+	H := int(top + cellH*float64(len(codecOrder)) + 78)
+	s := newSVG(W, H, "Round-trip speedup vs stdlib JSON")
+	header(s, W, "Round-trip speedup vs stdlib JSON (higher is better)",
+		"1.0× = same as encoding/json · green = faster · orange = slower · colour is log-scaled")
+	for j, scen := range sc {
+		s.text(left+float64(j)*cellW+cellW/2, top-10, scen.name, "middle", 12.5, "#111827", true)
+	}
+	stdjsonRT := map[string]float64{}
+	for _, scen := range sc {
+		stdjsonRT[scen.name] = scen.byCodec["stdjson"].rt
+	}
+	for i, c := range codecOrder {
+		y := top + float64(i)*cellH
+		s.rect(left-118, y+cellH/2-6, 12, 12, colors[c], 2)
+		s.text(left-100, y+cellH/2+4, c, "start", 12, "#111827", c == "vtprotobuf")
+		for j, scen := range sc {
+			x := stdjsonRT[scen.name] / scen.byCodec[c].rt
+			cx := left + float64(j)*cellW
+			s.rect(cx+2, y+2, cellW-4, cellH-4, heatColor(x), 5)
+			fg := "#374151"
+			if x >= 6 || x <= 0.4 {
+				fg = "#ffffff"
+			}
+			label := fmt.Sprintf("%.1f×", x)
+			if x >= 10 {
+				label = fmt.Sprintf("%.0f×", x)
+			}
+			s.text(cx+cellW/2, y+cellH/2+5, label, "middle", 14, fg, x >= 3)
+		}
+	}
+	// scale strip
+	sy := top + cellH*float64(len(codecOrder)) + 22
+	for i, x := range []float64{0.3, 0.5, 1, 2, 4, 8, 16} {
+		x0 := left + float64(i)*56
+		s.rect(x0, sy, 50, 12, heatColor(x), 3)
+		l := fmt.Sprintf("%g×", x)
+		s.text(x0+25, sy+26, l, "middle", 9.5, "#6b7280", false)
+	}
+	footer(s, W, float64(H), "Official protobuf only runs away on numeric Telemetry; vtprotobuf is fast everywhere; protojson is slower than stdlib JSON.", machine)
+	return s.done(path)
+}
+
+// chartMemory: marshal allocs/op (log) as grouped horizontal bars per
+// scenario, codecs in fixed order so the "2 allocs" flat lines stand out.
+func chartMemory(sc []*scenario, machine, path string) error {
+	const W = 1100
+	const left, right = 215.0, 970.0
+	barH, gap := 15.0, 4.0
+	panelH := 34.0 + 9*(barH+gap) + 24.0
+	H := int(84 + float64(len(sc))*panelH + 34)
+	s := newSVG(W, H, "Marshal allocations per call")
+	header(s, W, "Memory — heap allocations per marshal call (log scale, lower is better)",
+		"goccy and vtprotobuf hold 2 allocs/op at every size; reflection-based protobuf allocates per nested message")
+	y := 74.0
+	for _, scen := range sc {
+		var vals []float64
+		for _, c := range codecOrder {
+			vals = append(vals, math.Max(scen.byCodec[c].mAllocs, 1))
+		}
+		lo, hi := 0.0, math.Ceil(math.Log10(maxFloat(vals)))
+		if hi < 1 {
+			hi = 1
+		}
+		s.text(left, y+16, scen.name, "start", 14, "#111827", true)
+		s.text(left+150, y+16, "garbage/round-trip: stdjson "+humanBytes(scen.byCodec["stdjson"].mB+scen.byCodec["stdjson"].uB)+
+			" · protobuf "+humanBytes(scen.byCodec["protobuf"].mB+scen.byCodec["protobuf"].uB)+
+			" · vtprotobuf "+humanBytes(scen.byCodec["vtprotobuf"].mB+scen.byCodec["vtprotobuf"].uB), "start", 11, "#6b7280", false)
+		top := y + 26
+		bottom := top + float64(len(codecOrder))*(barH+gap) - gap
+		for d := lo; d <= hi; d++ {
+			gx := logX(math.Pow(10, d), lo, hi, left, right)
+			s.line(gx, top, gx, bottom, "#e5e7eb", 1, false)
+			s.text(gx, bottom+16, fmt.Sprintf("%.0f", math.Pow(10, d)), "middle", 10, "#9ca3af", false)
+		}
+		for i, c := range codecOrder {
+			r := scen.byCodec[c]
+			by := top + float64(i)*(barH+gap)
+			s.text(left-10, by+barH/2+4, c, "end", 11.5, "#374151", false)
+			bw := math.Max(logX(math.Max(r.mAllocs, 1), lo, hi, left, right)-left, 3)
+			s.rect(left, by, bw, barH, colors[c], 3)
+			s.text(left+bw+7, by+barH/2+4, fmt.Sprintf("%.0f allocs · %s", r.mAllocs, humanBytes(r.mB)), "start", 10.5, "#374151", false)
+		}
+		y += panelH
+	}
+	footer(s, W, float64(H), "Marshal only. Unmarshal allocation counts are set by the object graph (≈5,870 for LargeBatch in every codec). vtprotobuf with a reused buffer: 0 allocs.", machine)
+	return s.done(path)
+}
+
+func maxFloat(vals []float64) float64 {
+	m := 0.0
+	for _, v := range vals {
+		if v > m {
+			m = v
+		}
+	}
+	return m
+}
+
+func main() {
+	in := flag.String("in", "RESULTS.md", "input results markdown (from cmd/report)")
+	outDir := flag.String("out", "charts", "output directory for SVGs")
+	flag.Parse()
+
+	sc, machine, err := parseResults(*in)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := os.MkdirAll(*outDir, 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	jobs := []struct {
+		name string
+		fn   func([]*scenario, string, string) error
+	}{
+		{"roundtrip.svg", chartRoundTrip},
+		{"wire-size.svg", chartWireSize},
+		{"speedup.svg", chartSpeedup},
+		{"memory-allocs.svg", chartMemory},
+	}
+	for _, j := range jobs {
+		p := filepath.Join(*outDir, j.name)
+		if err := j.fn(sc, machine, p); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("wrote", p)
+	}
+}

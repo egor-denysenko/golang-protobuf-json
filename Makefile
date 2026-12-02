@@ -1,4 +1,4 @@
-.PHONY: all gen test bench bench-short report charts sizes vet
+.PHONY: all gen test bench bench-short report charts gif sizes vet
 
 all: vet test report charts
 
@@ -32,3 +32,7 @@ report:
 ## Regenerate charts/*.svg from RESULTS.md
 charts:
 	go run ./cmd/charts
+
+## Regenerate the LinkedIn animated GIF (requires Python Pillow)
+gif:
+	python3 assets/linkedin/make_gif.py

@@ -213,6 +213,8 @@ def draw_scene(vals, maxv, bar_prog, hi_alpha, caption_p, stat_prog, pulse=0.0):
 
 
 def build_frames():
+    telemetry = roundtrips("Telemetry")
+    STATS[0] = (f"{round(telemetry['stdjson'] / telemetry['protobuf'])}×",) + STATS[0][1:]
     medium = roundtrips("MediumOrder")
     vals = [medium[c] for c, _, _ in ROWS]
     maxv = max(vals)

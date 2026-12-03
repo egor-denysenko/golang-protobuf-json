@@ -297,6 +297,63 @@ round-trip (~390/ms decode-only) with the best codec.)
   mostly `memcpy` of the same bytes); expect ≤ 3× CPU and < 10% size
   difference, and decide on other grounds (schema, readability).
 
+## Experimental: what if Go had arenas?
+
+A separate question from format choice: decode allocates the whole
+object graph (5,870 objects for LargeBatch), so would bulk arena
+allocation — allocate everything in one region, free it in O(1), give
+the GC almost nothing to scan — change the picture? The
+[`arena/`](arena/) submodule measures exactly that with
+[protobuf-go patched for `GOEXPERIMENT=arenas`](https://github.com/tillknuesting/protobuf/tree/go-arena-experiment/experiments/go-arena)
+(`proto.UnmarshalArena` / `proto.MarshalArena`, patched v1.36.12, the
+same version as the official codec above). It's a submodule because
+the patched runtime shares the official import path; `./arena/setup.sh`
+recreates it from the module cache. Theory and full upstream report:
+the experiment's [README](https://github.com/tillknuesting/protobuf/blob/go-arena-experiment/experiments/go-arena/README.md).
+
+Unmarshal on this repo's payloads (same binary, heap vs arena;
+per-message = new arena per decode, batch100 = one arena per 100
+decodes; decoded data touched before `Free`; raw: [results/arena.txt](results/arena.txt)):
+
+| Scenario | Heap | Heap allocs | Arena/msg | Arena allocs | Arena batch100 | Batch allocs |
+|---|--:|--:|--:|--:|--:|--:|
+| SmallEvent | 8.6 µs | 30 | 10.8 µs (+25%) | 23 (-23%) | 8.8 µs (+2%) | 20 (-33%) |
+| MediumOrder | 21.7 µs | 87 | 24.8 µs (+14%) | 48 (-45%) | 23.1 µs (+6%) | 45 (-48%) |
+| LargeBatch | 3.84 ms | 14,873 | 3.98 ms (+4%) | 10,013 (-33%) | 3.96 ms (+3%) | 10,010 (-33%) |
+| Telemetry | 101.8 µs | 5 | 135.9 µs (+33%) | 6 (+20%) | 133.0 µs (+31%) | 3 (-39%) |
+| LogEntry | 40.9 µs | 180 | 45.0 µs (+10%) | 133 (-26%) | 43.6 µs (+7%) | 130 (-28%) |
+
+The demo in one line: **allocations collapse, time does not.** Even
+the case built to favour arenas — 1,000 retained MediumOrders the GC
+must keep scanning on the heap side — only ties (22.25 µs/msg arena vs
+22.20 µs/msg heap, at 45 vs 87 allocs/msg). Marshal tells the same
+story: `MarshalArena` is +4–16% per message, ~+1–3% batched, and the
+`Size` + `UseCachedSize` preallocation trick the experiment surfaced
+— worth −28% on the map-free workload upstream — is a wash on these
+map-bearing payloads (10.61 µs vs 10.56 µs). Why, in short (details in
+the upstream report): Go's small-object heap path is already cheap for
+short-lived decode garbage, tag parsing dominates, arena `Free` pays
+`memclr`/`madvise` over MiB-sized chunks, and the biggest allocation
+sources here — maps and slice backings in 4 of 5 scenarios — cannot be
+arena-allocated at all, capping the removable share at 23–48%.
+
+What "possible if the language were better at this" would actually
+require: a bump allocator cheaper than the heap path per object (no
+runtime entry + zeroing tax per chunk), coverage for maps and slice
+backings, no whole-program build flag, and lifetimes the type system
+can check (today every decoded value dies at `Free`, silently). Until
+then the practical levers on stock Go remain the ones measured above:
+code generation (vtprotobuf), buffer reuse, and schema shape. The
+arena proposal itself ([golang/go#51317](https://go.dev/issue/51317))
+has been on hold indefinitely since 2023 — this section exists to
+show the counterfactual with data, not to recommend it.
+
+```bash
+./arena/setup.sh                                     # once: patched protobuf tree
+cd arena && GOEXPERIMENT=arenas go test -count=1 .   # correctness
+GOEXPERIMENT=arenas go test -run '^$' -bench=. -benchmem ..  # (see Makefile: make arena-bench)
+```
+
 ## Decision guide
 
 | Situation | Pick | Why (measured) |
@@ -367,6 +424,8 @@ assets/linkedin/           animated 1200x627 GIF summary + its Pillow generator 
 scripts/gen.sh             protoc + plugins + easyjson regeneration
 RESULTS.md                 generated tables for the reference machine
 results/bench.txt          raw go test -bench output for the reference machine
+results/arena.txt         raw arena-experiment benchmark output
+arena/                     GOEXPERIMENT=arenas submodule (patched protobuf, see arena/README.md)
 ```
 
 Library versions are pinned in `go.mod`; the exact set measured is

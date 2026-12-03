@@ -1,0 +1,55 @@
+goos: linux
+goarch: arm64
+pkg: github.com/tillknuesting/golang-protobuf-json/arena
+BenchmarkUnmarshalArena/SmallEvent/Heap-4         	   69135	      8446 ns/op	  18.35 MB/s	     896 B/op	      30 allocs/op
+BenchmarkUnmarshalArena/SmallEvent/Heap-4         	   68035	      8820 ns/op	  17.57 MB/s	     896 B/op	      30 allocs/op
+BenchmarkUnmarshalArena/SmallEvent/ArenaPerMessage-4         	   56820	     11101 ns/op	  13.96 MB/s	     833 B/op	      23 allocs/op
+BenchmarkUnmarshalArena/SmallEvent/ArenaPerMessage-4         	   53282	     10486 ns/op	  14.78 MB/s	     842 B/op	      23 allocs/op
+BenchmarkUnmarshalArena/SmallEvent/ArenaBatch100-4           	     628	    875036 ns/op	  17.71 MB/s	   75612 B/op	    2003 allocs/op
+BenchmarkUnmarshalArena/SmallEvent/ArenaBatch100-4           	     628	    885049 ns/op	  17.51 MB/s	   88761 B/op	    2003 allocs/op
+BenchmarkUnmarshalArena/MediumOrder/Heap-4                   	   26600	     21611 ns/op	  22.26 MB/s	    2399 B/op	      87 allocs/op
+BenchmarkUnmarshalArena/MediumOrder/Heap-4                   	   26524	     21823 ns/op	  22.04 MB/s	    2399 B/op	      87 allocs/op
+BenchmarkUnmarshalArena/MediumOrder/ArenaPerMessage-4        	   24715	     24403 ns/op	  19.71 MB/s	    2210 B/op	      48 allocs/op
+BenchmarkUnmarshalArena/MediumOrder/ArenaPerMessage-4        	   23394	     25171 ns/op	  19.11 MB/s	    2266 B/op	      48 allocs/op
+BenchmarkUnmarshalArena/MediumOrder/ArenaBatch100-4          	     261	   2315458 ns/op	  20.77 MB/s	  241015 B/op	    4503 allocs/op
+BenchmarkUnmarshalArena/MediumOrder/ArenaBatch100-4          	     266	   2302636 ns/op	  20.89 MB/s	  238637 B/op	    4503 allocs/op
+BenchmarkUnmarshalArena/LargeBatch/Heap-4                    	     156	   3826432 ns/op	  20.60 MB/s	  454240 B/op	   14873 allocs/op
+BenchmarkUnmarshalArena/LargeBatch/Heap-4                    	     156	   3846873 ns/op	  20.49 MB/s	  454241 B/op	   14873 allocs/op
+BenchmarkUnmarshalArena/LargeBatch/ArenaPerMessage-4         	     146	   4012295 ns/op	  19.65 MB/s	  434516 B/op	   10013 allocs/op
+BenchmarkUnmarshalArena/LargeBatch/ArenaPerMessage-4         	     154	   3942092 ns/op	  20.00 MB/s	  482260 B/op	   10013 allocs/op
+BenchmarkUnmarshalArena/LargeBatch/ArenaBatch100-4           	       2	 393736592 ns/op	  20.02 MB/s	44519928 B/op	 1001006 allocs/op
+BenchmarkUnmarshalArena/LargeBatch/ArenaBatch100-4           	       2	 397515384 ns/op	  19.83 MB/s	44519928 B/op	 1001006 allocs/op
+BenchmarkUnmarshalArena/Telemetry/Heap-4                     	    6216	    102694 ns/op	 350.94 MB/s	   41128 B/op	       5 allocs/op
+BenchmarkUnmarshalArena/Telemetry/Heap-4                     	    6482	    100960 ns/op	 356.96 MB/s	   41128 B/op	       5 allocs/op
+BenchmarkUnmarshalArena/Telemetry/ArenaPerMessage-4          	    6106	    137682 ns/op	 261.75 MB/s	   41024 B/op	       6 allocs/op
+BenchmarkUnmarshalArena/Telemetry/ArenaPerMessage-4          	    4408	    134146 ns/op	 268.65 MB/s	   41024 B/op	       6 allocs/op
+BenchmarkUnmarshalArena/Telemetry/ArenaBatch100-4            	      45	  13306934 ns/op	 270.83 MB/s	 4096064 B/op	     303 allocs/op
+BenchmarkUnmarshalArena/Telemetry/ArenaBatch100-4            	      44	  13293024 ns/op	 271.11 MB/s	 4096064 B/op	     303 allocs/op
+BenchmarkUnmarshalArena/LogEntry/Heap-4                      	   12877	     41175 ns/op	  42.89 MB/s	    6080 B/op	     180 allocs/op
+BenchmarkUnmarshalArena/LogEntry/Heap-4                      	   14826	     40673 ns/op	  43.42 MB/s	    6080 B/op	     180 allocs/op
+BenchmarkUnmarshalArena/LogEntry/ArenaPerMessage-4           	   13884	     44202 ns/op	  39.95 MB/s	    6016 B/op	     133 allocs/op
+BenchmarkUnmarshalArena/LogEntry/ArenaPerMessage-4           	   13215	     45753 ns/op	  38.60 MB/s	    5481 B/op	     133 allocs/op
+BenchmarkUnmarshalArena/LogEntry/ArenaBatch100-4             	     138	   4350140 ns/op	  40.60 MB/s	  596374 B/op	   13003 allocs/op
+BenchmarkUnmarshalArena/LogEntry/ArenaBatch100-4             	     141	   4369240 ns/op	  40.42 MB/s	  592555 B/op	   13003 allocs/op
+BenchmarkUnmarshalRetained1000/MediumOrder/Heap-4            	      27	  21910772 ns/op	  21.95 MB/s	 2400001 B/op	   87000 allocs/op
+BenchmarkUnmarshalRetained1000/MediumOrder/Heap-4            	      26	  22493690 ns/op	  21.38 MB/s	 2399998 B/op	   87000 allocs/op
+BenchmarkUnmarshalRetained1000/MediumOrder/Arena-4           	      28	  22239640 ns/op	  21.63 MB/s	 2323707 B/op	   45003 allocs/op
+BenchmarkUnmarshalRetained1000/MediumOrder/Arena-4           	      28	  22263955 ns/op	  21.60 MB/s	 2323707 B/op	   45003 allocs/op
+BenchmarkMarshalArena/MediumOrder/Heap-4                     	   56904	     10459 ns/op	  45.99 MB/s	     896 B/op	      25 allocs/op
+BenchmarkMarshalArena/MediumOrder/Heap-4                     	   56565	     10655 ns/op	  45.14 MB/s	     896 B/op	      25 allocs/op
+BenchmarkMarshalArena/MediumOrder/HeapPreallocCachedSize-4   	   54169	     10555 ns/op	  45.57 MB/s	     896 B/op	      25 allocs/op
+BenchmarkMarshalArena/MediumOrder/HeapPreallocCachedSize-4   	   56149	     10666 ns/op	  45.10 MB/s	     896 B/op	      25 allocs/op
+BenchmarkMarshalArena/MediumOrder/ArenaPerMessage-4          	   52250	     12106 ns/op	  39.73 MB/s	     914 B/op	      26 allocs/op
+BenchmarkMarshalArena/MediumOrder/ArenaPerMessage-4          	   46344	     12379 ns/op	  38.86 MB/s	     974 B/op	      26 allocs/op
+BenchmarkMarshalArena/MediumOrder/ArenaBatch100-4            	     615	   1063295 ns/op	  45.24 MB/s	   92163 B/op	    2402 allocs/op
+BenchmarkMarshalArena/MediumOrder/ArenaBatch100-4            	     620	   1069530 ns/op	  44.97 MB/s	   91730 B/op	    2402 allocs/op
+BenchmarkMarshalArena/LargeBatch/Heap-4                      	     289	   2064977 ns/op	  38.18 MB/s	  177920 B/op	    6001 allocs/op
+BenchmarkMarshalArena/LargeBatch/Heap-4                      	     283	   2134364 ns/op	  36.94 MB/s	  177920 B/op	    6001 allocs/op
+BenchmarkMarshalArena/LargeBatch/HeapPreallocCachedSize-4    	     284	   2101429 ns/op	  37.52 MB/s	  177920 B/op	    6001 allocs/op
+BenchmarkMarshalArena/LargeBatch/HeapPreallocCachedSize-4    	     282	   2087942 ns/op	  37.76 MB/s	  177920 B/op	    6001 allocs/op
+BenchmarkMarshalArena/LargeBatch/ArenaPerMessage-4           	     272	   2181379 ns/op	  36.14 MB/s	  187131 B/op	    6002 allocs/op
+BenchmarkMarshalArena/LargeBatch/ArenaPerMessage-4           	     272	   2170995 ns/op	  36.31 MB/s	  156772 B/op	    6002 allocs/op
+BenchmarkMarshalArena/LargeBatch/ArenaBatch100-4             	       3	 216069351 ns/op	  36.49 MB/s	17857560 B/op	  600004 allocs/op
+BenchmarkMarshalArena/LargeBatch/ArenaBatch100-4             	       3	 216879033 ns/op	  36.35 MB/s	17857597 B/op	  600004 allocs/op
+PASS
+ok  	github.com/tillknuesting/golang-protobuf-json/arena	42.900s

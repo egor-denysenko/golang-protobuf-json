@@ -35,3 +35,6 @@ go.work.sum
 
 # Python asset tooling
 __pycache__/
+
+# Arena experiment: patched protobuf tree (recreated by arena/setup.sh)
+arena/third_party/

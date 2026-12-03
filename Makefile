@@ -1,4 +1,4 @@
-.PHONY: all gen test bench bench-short report charts gif sizes vet
+.PHONY: all gen test bench bench-short report charts gif sizes vet arena-setup arena-test arena-bench
 
 all: vet test report charts
 
@@ -36,3 +36,13 @@ charts:
 ## Regenerate the LinkedIn animated GIF (requires Python Pillow)
 gif:
 	python3 assets/linkedin/make_gif.py
+
+## Arena experiment (separate module in arena/, needs the patched tree)
+arena-setup:
+	./arena/setup.sh
+
+arena-test: arena-setup
+	cd arena && GOEXPERIMENT=arenas go test -count=1 .
+
+arena-bench: arena-setup
+	cd arena && GOEXPERIMENT=arenas go test -run '^$$' -bench=. -benchmem -benchtime=500ms -count=2 . | tee ../results/arena.txt

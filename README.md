@@ -316,20 +316,28 @@ decodes; decoded data touched before `Free`; raw: [results/arena.txt](results/ar
 
 | Scenario | Heap | Heap allocs | Arena/msg | Arena allocs | Arena batch100 | Batch allocs |
 |---|--:|--:|--:|--:|--:|--:|
-| SmallEvent | 8.7 µs | 30 | 11.0 µs (+26%) | 23 (-23%) | 9.0 µs (+4%) | 20 (-33%) |
-| MediumOrder | 21.9 µs | 87 | 27.0 µs (+23%) | 48 (-45%) | 22.6 µs (+3%) | 45 (-48%) |
-| LargeBatch | 3.90 ms | 14,873 | 3.93 ms (+1%) | 10013 (-33%) | 4.05 ms (+4%) | 10010 (-33%) |
-| Telemetry | 110.1 µs | 5 | 137.0 µs (+24%) | 6 (+20%) | 134.3 µs (+22%) | 3 (-39%) |
-| LogEntry | 41.2 µs | 180 | 45.6 µs (+11%) | 133 (-26%) | 43.4 µs (+5%) | 130 (-28%) |
+| SmallEvent | 8.9 µs | 30 | 11.8 µs (+33%) | 23 (-23%) | 8.9 µs (+0%) | 20 (-33%) |
+| MediumOrder | 22.7 µs | 87 | 24.9 µs (+10%) | 48 (-45%) | 23.0 µs (+1%) | 45 (-48%) |
+| LargeBatch | 3.82 ms | 14,873 | 3.85 ms (+1%) | 10013 (-33%) | 3.88 ms (+2%) | 10010 (-33%) |
+| Telemetry | 101.8 µs | 5 | 139.6 µs (+37%) | 6 (+20%) | 132.1 µs (+30%) | 3 (-39%) |
+| LogEntry | 42.9 µs | 180 | 49.1 µs (+15%) | 133 (-26%) | 55.8 µs (+30%) | 130 (-28%) |
+
+![Protobuf unmarshal: heap vs arena experiment](charts/arena.svg)
+
+The magenta **protobuf-arena** entries in the round-trip, speedup and
+memory charts above come from this module too (round-trip =
+`MarshalArena` + `UnmarshalArena`; `×100` amortises one arena over
+100 operations; timed values are scaled by their in-harness heap
+control — see `cmd/charts`).
 
 The demo in one line: **allocations collapse, time does not.** Even
 the case built to favour arenas — 1,000 retained MediumOrders the GC
-must keep scanning on the heap side — only ties, within noise (22.15 µs/msg arena vs
-22.57 µs/msg heap, at 45 vs 87 allocs/msg). Marshal tells the same
+must keep scanning on the heap side — only ties, within noise (21.97 µs/msg arena vs
+22.05 µs/msg heap, at 45 vs 87 allocs/msg). Marshal tells the same
 story: `MarshalArena` is +4–16% per message, ~+1–3% batched, and the
 `Size` + `UseCachedSize` preallocation trick the experiment surfaced
 — worth −28% on the map-free workload upstream — is a wash on these
-map-bearing payloads (11.12 µs vs 10.78 µs). Why, in short (details in
+map-bearing payloads (10.73 µs vs 10.54 µs). Why, in short (details in
 the upstream report): Go's small-object heap path is already cheap for
 short-lived decode garbage, tag parsing dominates, arena `Free` pays
 `memclr`/`madvise` over MiB-sized chunks, and the biggest allocation

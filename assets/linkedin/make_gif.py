@@ -97,6 +97,7 @@ ROWS = [
     ("easyjson", "EASYJSON", "json"),
     ("sonic", "SONIC · JSON", "json"),
     ("protobuf", "PROTOBUF (OFFICIAL)", "protobuf"),
+    ("protobuf-arena", "PROTOBUF-ARENA (EXP.)", "arena"),
     ("stdjson", "ENCODING/JSON", "json"),
 ]
 
@@ -137,7 +138,7 @@ def gradient_bar(draw, x, y, w, h, c_left, c_right):
 # --- single scene ---------------------------------------------------------
 
 BAR_X, BAR_W = 304, 428
-TOP, ROW_H, BAR_H = 208, 50, 30
+TOP, ROW_H, BAR_H = 200, 44, 26
 STATS_X = 902
 
 
@@ -160,7 +161,7 @@ def base():
     d.text((lx + 136, TOP - 30), "JSON", font=mono(12, 700), fill=GREY)
     for frac in (0.25, 0.5, 0.75, 1.0):
         gx = BAR_X + BAR_W * frac
-        d.line([(gx, TOP - 8), (gx, TOP + ROW_H * 6 - 16)], fill=GRID)
+        d.line([(gx, TOP - 8), (gx, TOP + ROW_H * 7 - 16)], fill=GRID)
     # stats column divider + heading, static
     d.line([(872, 196), (872, 500)], fill=GRID, width=2)
     track(d, (STATS_X, 178), "ALSO MEASURED", mono(13, 700), GREY, 2)
@@ -183,7 +184,9 @@ def draw_scene(vals, maxv, bar_prog, hi_alpha, caption_p, stat_prog, pulse=0.0):
         d.rectangle([BAR_X, y, BAR_X + BAR_W, y + BAR_H], fill=OFFWHITE)
         bw = BAR_W * (v / maxv) * p
         if bw > 2:
-            if fam == "protobuf":
+            if fam == "arena":
+                gradient_bar(d, BAR_X, y, bw, BAR_H, (178, 58, 143), (227, 154, 195))
+            elif fam == "protobuf":
                 gradient_bar(d, BAR_X, y, bw, BAR_H, CYAN_DARK, MINT)
             else:
                 gradient_bar(d, BAR_X, y, bw, BAR_H, DARKGREY, (136, 136, 136))
@@ -212,11 +215,38 @@ def draw_scene(vals, maxv, bar_prog, hi_alpha, caption_p, stat_prog, pulse=0.0):
     return img
 
 
+
+def arena_medium_rt(proto_rt):
+    """Arena per-message round-trip (results/arena.txt), scaled by its
+    in-harness heap control onto the RESULTS protobuf baseline, exactly
+    as in cmd/charts. Falls back to the protobuf value if absent."""
+    best = {}
+    try:
+        lines = open(os.path.join(ROOT, "results", "arena.txt")).read().splitlines()
+    except OSError:
+        return proto_rt
+    for ln in lines:
+        m = re.match(r"Benchmark(RoundTripArena/MediumOrder/(?:Heap|ArenaPerMessage))-\d+\s+\d+\s+([\d.]+) ns/op", ln)
+        if m:
+            v = float(m.group(2))
+            if m.group(1) not in best or v < best[m.group(1)]:
+                best[m.group(1)] = v
+    heap = best.get("RoundTripArena/MediumOrder/Heap")
+    arena = best.get("RoundTripArena/MediumOrder/ArenaPerMessage")
+    if not heap or not arena:
+        return proto_rt
+    return proto_rt * arena / heap
+
 def build_frames():
     telemetry = roundtrips("Telemetry")
     STATS[0] = (f"{round(telemetry['stdjson'] / telemetry['protobuf'])}×",) + STATS[0][1:]
     medium = roundtrips("MediumOrder")
-    vals = [medium[c] for c, _, _ in ROWS]
+    vals = []
+    for c, _, _ in ROWS:
+        if c == "protobuf-arena":
+            vals.append(arena_medium_rt(medium["protobuf"]))
+        else:
+            vals.append(medium[c])
     maxv = max(vals)
     frames = []
     for f in range(72):

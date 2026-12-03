@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,12 +30,13 @@ type scenario struct {
 	byCodec    map[string]row
 }
 
-var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "protobuf", "vtprotobuf", "protojson"}
+var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "protobuf", "protobuf-arena", "protobuf-arena-batch", "vtprotobuf", "protojson"}
 
 var colors = map[string]string{
 	"stdjson": "#4e79a7", "jsonv2": "#76b7b2", "goccy": "#2f6fd0",
 	"sonic": "#7b7fd4", "segmentio": "#9bb7d9", "easyjson": "#5aa9e6",
 	"protobuf": "#e07b39", "vtprotobuf": "#3d9970", "protojson": "#b0a6a0",
+	"protobuf-arena": "#b23a8f", "protobuf-arena-batch": "#e39ac3",
 }
 
 func parseResults(path string) ([]*scenario, string, error) {
@@ -204,7 +206,7 @@ func chartRoundTrip(sc []*scenario, machine, path string) error {
 	const W = 1100
 	const left, right = 215.0, 990.0
 	barH, gap := 17.0, 5.0
-	panelH := 34.0 + 9*(barH+gap) + 26.0
+	panelH := 34.0 + float64(len(codecOrder))*(barH+gap) + 26.0
 	H := int(84 + float64(len(sc))*panelH + 34)
 	s := newSVG(W, H, "Round-trip time by scenario and codec")
 	header(s, W, "Round-trip time — marshal + unmarshal (log scale, lower is better)",
@@ -237,7 +239,7 @@ func chartRoundTrip(sc []*scenario, machine, path string) error {
 		}
 		y += panelH
 	}
-	footer(s, W, float64(H), "Colours: blue = JSON libraries · orange/green = Protobuf · grey = protojson. Bars sorted fastest first per panel.", machine)
+	footer(s, W, float64(H), "Blue = JSON · orange/green = Protobuf · magenta = arena experiment (scaled by its heap control, results/arena.txt) · grey = protojson.", machine)
 	return s.done(path)
 }
 
@@ -352,7 +354,11 @@ func chartSpeedup(sc []*scenario, machine, path string) error {
 	for i, c := range codecOrder {
 		y := top + float64(i)*cellH
 		s.rect(left-118, y+cellH/2-6, 12, 12, colors[c], 2)
-		s.text(left-100, y+cellH/2+4, c, "start", 12, "#111827", c == "vtprotobuf")
+		label := map[string]string{"protobuf-arena": "proto-arena", "protobuf-arena-batch": "proto-arena×100"}[c]
+		if label == "" {
+			label = c
+		}
+		s.text(left-100, y+cellH/2+4, label, "start", 12, "#111827", c == "vtprotobuf")
 		for j, scen := range sc {
 			x := stdjsonRT[scen.name] / scen.byCodec[c].rt
 			cx := left + float64(j)*cellW
@@ -386,7 +392,7 @@ func chartMemory(sc []*scenario, machine, path string) error {
 	const W = 1100
 	const left, right = 215.0, 970.0
 	barH, gap := 15.0, 4.0
-	panelH := 34.0 + 9*(barH+gap) + 24.0
+	panelH := 34.0 + float64(len(codecOrder))*(barH+gap) + 24.0
 	H := int(84 + float64(len(sc))*panelH + 34)
 	s := newSVG(W, H, "Marshal allocations per call")
 	header(s, W, "Memory — heap allocations per marshal call (log scale, lower is better)",
@@ -426,6 +432,125 @@ func chartMemory(sc []*scenario, machine, path string) error {
 	return s.done(path)
 }
 
+// --- arena experiment results (results/arena.txt) ----------------------
+// Parsed bench lines: name -> min across -count runs of (ns, B, allocs).
+
+type benchVal struct{ ns, B, allocs float64 }
+
+func parseArena(path string) map[string]benchVal {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	re := regexp.MustCompile(`^Benchmark(\S+)-\d+\s+\d+\s+([\d.]+) ns/op.*?([\d.]+) B/op\s+([\d.]+) allocs/op`)
+	out := map[string]benchVal{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		m := re.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		ns, _ := strconv.ParseFloat(m[2], 64)
+		byt, _ := strconv.ParseFloat(m[3], 64)
+		al, _ := strconv.ParseFloat(m[4], 64)
+		if old, ok := out[m[1]]; !ok || ns < old.ns {
+			out[m[1]] = benchVal{ns, byt, al}
+		}
+	}
+	return out
+}
+
+// mergeArena appends protobuf-arena / protobuf-arena-batch rows to every
+// scenario from the arena module's benchmarks (wire size is protobuf's:
+// the bytes are identical). No-op when results/arena.txt is absent.
+func mergeArena(sc []*scenario, arena map[string]benchVal) {
+	if arena == nil {
+		return
+	}
+	for _, scen := range sc {
+		pb := scen.byCodec["protobuf"]
+		// Timed arena values are scaled by their in-harness heap round-trip
+		// control onto this run's protobuf baseline, so only the measured
+		// heap->arena delta crosses harnesses (absolute times differ: the
+		// arena harness also walks each decoded message once).
+		scale := 1.0
+		if h := arena["RoundTripArena/"+scen.name+"/Heap"]; h.ns > 0 {
+			scale = pb.rt / h.ns
+		}
+		get := func(name string, div float64) benchVal {
+			v := arena[name]
+			return benchVal{v.ns / div, v.B / div, v.allocs / div}
+		}
+		for _, e := range []struct {
+			codec, suffix string
+			div           float64
+		}{{"protobuf-arena", "ArenaPerMessage", 1}, {"protobuf-arena-batch", "ArenaBatch100", 100}} {
+			rt := get("RoundTripArena/"+scen.name+"/"+e.suffix, e.div)
+			ma := get("MarshalArena/"+scen.name+"/"+e.suffix, e.div)
+			un := get("UnmarshalArena/"+scen.name+"/"+e.suffix, e.div)
+			if rt.ns == 0 {
+				continue
+			}
+			r := row{codec: e.codec, format: "protobuf", wire: pb.wire, gz: pb.gz,
+				mNs: ma.ns * scale, mB: ma.B, mAllocs: ma.allocs,
+				uNs: un.ns * scale, uB: un.B, uAllocs: un.allocs, rt: rt.ns * scale}
+			scen.rows = append(scen.rows, r)
+			scen.byCodec[e.codec] = r
+		}
+	}
+}
+
+// chartArena: unmarshal heap vs arena, one panel per scenario.
+func chartArena(sc []*scenario, machine, path string, arena map[string]benchVal) error {
+	if arena == nil {
+		return nil
+	}
+	const W = 1100
+	const left, right = 215.0, 950.0
+	barH, gap := 17.0, 5.0
+	panelH := 34.0 + 3*(barH+gap) + 26.0
+	H := int(84 + float64(len(sc))*panelH + 34)
+	s := newSVG(W, H, "Protobuf unmarshal: heap vs arena experiment")
+	header(s, W, "Protobuf unmarshal — heap vs arena experiment (log scale)",
+		"GOEXPERIMENT=arenas patched runtime · fewer GC-visible objects, equal-or-slower time · see README arena section")
+	variants := []struct{ name, color string }{
+		{"Heap", "#e07b39"}, {"ArenaPerMessage", "#b23a8f"}, {"ArenaBatch100", "#e39ac3"},
+	}
+	y := 74.0
+	for _, scen := range sc {
+		var vals []benchVal
+		var flat []float64
+		for _, v := range variants {
+			bv := arena["UnmarshalArena/"+scen.name+"/"+v.name]
+			if v.name == "ArenaBatch100" {
+				bv = benchVal{bv.ns / 100, bv.B / 100, bv.allocs / 100}
+			}
+			vals = append(vals, bv)
+			flat = append(flat, bv.ns)
+		}
+		lo, hi := logRange(flat)
+		s.text(left, y+16, scen.name, "start", 14, "#111827", true)
+		s.text(left+150, y+16, "— "+scen.desc, "start", 11, "#6b7280", false)
+		top := y + 26
+		bottom := top + 3*(barH+gap) - gap
+		for d := lo; d <= hi; d++ {
+			gx := logX(math.Pow(10, d), lo, hi, left, right)
+			s.line(gx, top, gx, bottom, "#e5e7eb", 1, false)
+			s.text(gx, bottom+16, humanNs(math.Pow(10, d)), "middle", 10, "#9ca3af", false)
+		}
+		for i, v := range variants {
+			by := top + float64(i)*(barH+gap)
+			label := map[string]string{"Heap": "heap", "ArenaPerMessage": "arena / message", "ArenaBatch100": "arena / 100 msgs"}[v.name]
+			s.text(left-10, by+barH/2+4, label, "end", 11.5, "#374151", false)
+			bw := math.Max(logX(vals[i].ns, lo, hi, left, right)-left, 3)
+			s.rect(left, by, bw, barH, v.color, 3)
+			s.text(left+bw+7, by+barH/2+4, fmt.Sprintf("%s · %.0f allocs", humanNs(vals[i].ns), vals[i].allocs), "start", 11, "#374151", false)
+		}
+		y += panelH
+	}
+	footer(s, W, float64(H), "Allocs = GC-visible objects per decode (maps and slice backings stay on the heap). Raw data: results/arena.txt.", machine)
+	return s.done(path)
+}
+
 func maxFloat(vals []float64) float64 {
 	m := 0.0
 	for _, v := range vals {
@@ -439,9 +564,12 @@ func maxFloat(vals []float64) float64 {
 func main() {
 	in := flag.String("in", "RESULTS.md", "input results markdown (from cmd/report)")
 	outDir := flag.String("out", "charts", "output directory for SVGs")
+	arenaPath := flag.String("arena", "results/arena.txt", "arena benchmark output (optional)")
 	flag.Parse()
 
 	sc, machine, err := parseResults(*in)
+	arenaData := parseArena(*arenaPath)
+	mergeArena(sc, arenaData)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -458,6 +586,7 @@ func main() {
 		{"wire-size.svg", chartWireSize},
 		{"speedup.svg", chartSpeedup},
 		{"memory-allocs.svg", chartMemory},
+		{"arena.svg", func(sc []*scenario, m, p string) error { return chartArena(sc, m, p, arenaData) }},
 	}
 	for _, j := range jobs {
 		p := filepath.Join(*outDir, j.name)

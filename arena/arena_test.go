@@ -212,9 +212,6 @@ func BenchmarkUnmarshalRetained1000(b *testing.B) {
 
 func BenchmarkMarshalArena(b *testing.B) {
 	for _, s := range codecs.Scenarios() {
-		if s.Name != "MediumOrder" && s.Name != "LargeBatch" {
-			continue
-		}
 		size := proto.Size(s.PBVal)
 		b.Run(s.Name+"/Heap", func(b *testing.B) {
 			b.ReportAllocs()
@@ -268,6 +265,71 @@ func BenchmarkMarshalArena(b *testing.B) {
 						b.Fatal(err)
 					}
 					sink += len(out)
+				}
+				a.Free()
+			}
+		})
+	}
+}
+
+// --- round-trip: so arena can appear alongside the 9 main codecs ----------
+// MarshalArena into the arena, UnmarshalArena back out of those bytes,
+// touch, Free. Heap control is proto.Marshal + proto.Unmarshal in the
+// same experiment build.
+
+func BenchmarkRoundTripArena(b *testing.B) {
+	for _, s := range codecs.Scenarios() {
+		size := proto.Size(s.PBVal)
+		b.Run(s.Name+"/Heap", func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(size))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				out, err := proto.Marshal(s.PBVal)
+				if err != nil {
+					b.Fatal(err)
+				}
+				msg := s.NewPBTarget()
+				if err := proto.Unmarshal(out, msg); err != nil {
+					b.Fatal(err)
+				}
+				touch(msg)
+			}
+		})
+		b.Run(s.Name+"/ArenaPerMessage", func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(size))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				a := arena.NewArena()
+				out, err := proto.MarshalArena(a, s.PBVal)
+				if err != nil {
+					b.Fatal(err)
+				}
+				msg := newArenaMsg(a, s)
+				if err := proto.UnmarshalArena(a, out, msg); err != nil {
+					b.Fatal(err)
+				}
+				touch(msg)
+				a.Free()
+			}
+		})
+		b.Run(s.Name+"/ArenaBatch100", func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(size) * 100)
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				a := arena.NewArena()
+				for j := 0; j < 100; j++ {
+					out, err := proto.MarshalArena(a, s.PBVal)
+					if err != nil {
+						b.Fatal(err)
+					}
+					msg := newArenaMsg(a, s)
+					if err := proto.UnmarshalArena(a, out, msg); err != nil {
+						b.Fatal(err)
+					}
+					touch(msg)
 				}
 				a.Free()
 			}

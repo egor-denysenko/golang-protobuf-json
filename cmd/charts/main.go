@@ -39,6 +39,17 @@ var colors = map[string]string{
 	"protobuf-arena": "#b23a8f", "protobuf-arena-batch": "#e39ac3",
 }
 
+// displayName makes the experimental entries unmissable in every chart.
+func displayName(codec string) string {
+	switch codec {
+	case "protobuf-arena":
+		return "protobuf EXPERIMENTAL"
+	case "protobuf-arena-batch":
+		return "protobuf EXPERIMENTAL ×100"
+	}
+	return codec
+}
+
 func parseResults(path string) ([]*scenario, string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -204,7 +215,7 @@ func footer(s *svg, w, h float64, note, machine string) {
 // first, independent log scales with labelled decade gridlines.
 func chartRoundTrip(sc []*scenario, machine, path string) error {
 	const W = 1100
-	const left, right = 215.0, 990.0
+	const left, right = 252.0, 990.0
 	barH, gap := 17.0, 5.0
 	panelH := 34.0 + float64(len(codecOrder))*(barH+gap) + 26.0
 	H := int(84 + float64(len(sc))*panelH + 34)
@@ -232,7 +243,11 @@ func chartRoundTrip(sc []*scenario, machine, path string) error {
 		for i, r := range rows {
 			by := top + float64(i)*(barH+gap)
 			// left label runs off the panel edge into the margin
-			s.text(left-10, by+barH/2+4, r.codec, "end", 11.5, "#374151", i == 0)
+			fill := "#374151"
+			if strings.Contains(r.codec, "arena") {
+				fill = colors[r.codec]
+			}
+			s.text(left-10, by+barH/2+4, displayName(r.codec), "end", 11.5, fill, i == 0 || strings.Contains(r.codec, "arena"))
 			bw := math.Max(logX(r.rt, lo, hi, left, right)-left, 3)
 			s.rect(left, by, bw, barH, colors[r.codec], 3)
 			s.text(left+bw+7, by+barH/2+4, humanNs(r.rt), "start", 11, "#374151", i == 0)
@@ -337,7 +352,7 @@ func parseHex(h string) [3]int {
 // chartSpeedup: heatmap of round-trip speedup vs stdlib JSON.
 func chartSpeedup(sc []*scenario, machine, path string) error {
 	const W = 1100
-	left, top := 200.0, 118.0
+	left, top := 238.0, 118.0
 	cellW := (1045 - left) / float64(len(sc))
 	cellH := 34.0
 	H := int(top + cellH*float64(len(codecOrder)) + 78)
@@ -353,12 +368,16 @@ func chartSpeedup(sc []*scenario, machine, path string) error {
 	}
 	for i, c := range codecOrder {
 		y := top + float64(i)*cellH
-		s.rect(left-118, y+cellH/2-6, 12, 12, colors[c], 2)
-		label := map[string]string{"protobuf-arena": "proto-arena", "protobuf-arena-batch": "proto-arena×100"}[c]
+		s.rect(left-156, y+cellH/2-6, 12, 12, colors[c], 2)
+		label := map[string]string{"protobuf-arena": "ARENA (EXP.)", "protobuf-arena-batch": "ARENA×100 (EXP.)"}[c]
 		if label == "" {
 			label = c
 		}
-		s.text(left-100, y+cellH/2+4, label, "start", 12, "#111827", c == "vtprotobuf")
+		labFill := "#111827"
+		if strings.Contains(c, "arena") {
+			labFill = colors[c]
+		}
+		s.text(left-138, y+cellH/2+4, label, "start", 12, labFill, c == "vtprotobuf" || strings.Contains(c, "arena"))
 		for j, scen := range sc {
 			x := stdjsonRT[scen.name] / scen.byCodec[c].rt
 			cx := left + float64(j)*cellW
@@ -390,7 +409,7 @@ func chartSpeedup(sc []*scenario, machine, path string) error {
 // scenario, codecs in fixed order so the "2 allocs" flat lines stand out.
 func chartMemory(sc []*scenario, machine, path string) error {
 	const W = 1100
-	const left, right = 215.0, 970.0
+	const left, right = 252.0, 970.0
 	barH, gap := 15.0, 4.0
 	panelH := 34.0 + float64(len(codecOrder))*(barH+gap) + 24.0
 	H := int(84 + float64(len(sc))*panelH + 34)
@@ -421,7 +440,11 @@ func chartMemory(sc []*scenario, machine, path string) error {
 		for i, c := range codecOrder {
 			r := scen.byCodec[c]
 			by := top + float64(i)*(barH+gap)
-			s.text(left-10, by+barH/2+4, c, "end", 11.5, "#374151", false)
+			fill := "#374151"
+			if strings.Contains(c, "arena") {
+				fill = colors[c]
+			}
+			s.text(left-10, by+barH/2+4, displayName(c), "end", 11.5, fill, strings.Contains(c, "arena"))
 			bw := math.Max(logX(math.Max(r.mAllocs, 1), lo, hi, left, right)-left, 3)
 			s.rect(left, by, bw, barH, colors[c], 3)
 			s.text(left+bw+7, by+barH/2+4, fmt.Sprintf("%.0f allocs · %s", r.mAllocs, humanBytes(r.mB)), "start", 10.5, "#374151", false)

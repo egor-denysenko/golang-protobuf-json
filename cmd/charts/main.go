@@ -30,13 +30,13 @@ type scenario struct {
 	byCodec    map[string]row
 }
 
-var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "protobuf", "protobuf-arena", "protobuf-arena-batch", "vtprotobuf", "protojson"}
+var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "protobuf", "protobuf-arena", "vtprotobuf", "protojson"}
 
 var colors = map[string]string{
 	"stdjson": "#4e79a7", "jsonv2": "#76b7b2", "goccy": "#2f6fd0",
 	"sonic": "#7b7fd4", "segmentio": "#9bb7d9", "easyjson": "#5aa9e6",
 	"protobuf": "#e07b39", "vtprotobuf": "#3d9970", "protojson": "#b0a6a0",
-	"protobuf-arena": "#b23a8f", "protobuf-arena-batch": "#e39ac3",
+	"protobuf-arena": "#b23a8f",
 }
 
 // displayName makes the experimental entries unmissable in every chart.
@@ -44,8 +44,6 @@ func displayName(codec string) string {
 	switch codec {
 	case "protobuf-arena":
 		return "protobuf EXPERIMENTAL"
-	case "protobuf-arena-batch":
-		return "protobuf EXPERIMENTAL ×100"
 	}
 	return codec
 }
@@ -369,7 +367,7 @@ func chartSpeedup(sc []*scenario, machine, path string) error {
 	for i, c := range codecOrder {
 		y := top + float64(i)*cellH
 		s.rect(left-156, y+cellH/2-6, 12, 12, colors[c], 2)
-		label := map[string]string{"protobuf-arena": "ARENA (EXP.)", "protobuf-arena-batch": "ARENA×100 (EXP.)"}[c]
+		label := map[string]string{"protobuf-arena": "ARENA (EXP.)"}[c]
 		if label == "" {
 			label = c
 		}
@@ -482,7 +480,7 @@ func parseArena(path string) map[string]benchVal {
 	return out
 }
 
-// mergeArena appends protobuf-arena / protobuf-arena-batch rows to every
+// mergeArena appends a protobuf-arena row to every
 // scenario from the arena module's benchmarks (wire size is protobuf's:
 // the bytes are identical). No-op when results/arena.txt is absent.
 func mergeArena(sc []*scenario, arena map[string]benchVal) {
@@ -506,7 +504,7 @@ func mergeArena(sc []*scenario, arena map[string]benchVal) {
 		for _, e := range []struct {
 			codec, suffix string
 			div           float64
-		}{{"protobuf-arena", "ArenaPerMessage", 1}, {"protobuf-arena-batch", "ArenaBatch100", 100}} {
+		}{{"protobuf-arena", "ArenaPerMessage", 1}} {
 			rt := get("RoundTripArena/"+scen.name+"/"+e.suffix, e.div)
 			ma := get("MarshalArena/"+scen.name+"/"+e.suffix, e.div)
 			un := get("UnmarshalArena/"+scen.name+"/"+e.suffix, e.div)
@@ -530,13 +528,13 @@ func chartArena(sc []*scenario, machine, path string, arena map[string]benchVal)
 	const W = 1100
 	const left, right = 215.0, 950.0
 	barH, gap := 17.0, 5.0
-	panelH := 34.0 + 3*(barH+gap) + 26.0
+	panelH := 34.0 + 2*(barH+gap) + 26.0
 	H := int(84 + float64(len(sc))*panelH + 34)
 	s := newSVG(W, H, "Protobuf unmarshal: heap vs arena experiment")
 	header(s, W, "Protobuf unmarshal — heap vs arena experiment (log scale)",
 		"GOEXPERIMENT=arenas patched runtime · fewer GC-visible objects, equal-or-slower time · see README arena section")
 	variants := []struct{ name, color string }{
-		{"Heap", "#e07b39"}, {"ArenaPerMessage", "#b23a8f"}, {"ArenaBatch100", "#e39ac3"},
+		{"Heap", "#e07b39"}, {"ArenaPerMessage", "#b23a8f"},
 	}
 	y := 74.0
 	for _, scen := range sc {
@@ -544,9 +542,6 @@ func chartArena(sc []*scenario, machine, path string, arena map[string]benchVal)
 		var flat []float64
 		for _, v := range variants {
 			bv := arena["UnmarshalArena/"+scen.name+"/"+v.name]
-			if v.name == "ArenaBatch100" {
-				bv = benchVal{bv.ns / 100, bv.B / 100, bv.allocs / 100}
-			}
 			vals = append(vals, bv)
 			flat = append(flat, bv.ns)
 		}
@@ -554,7 +549,7 @@ func chartArena(sc []*scenario, machine, path string, arena map[string]benchVal)
 		s.text(left, y+16, scen.name, "start", 14, "#111827", true)
 		s.text(left+150, y+16, "— "+scen.desc, "start", 11, "#6b7280", false)
 		top := y + 26
-		bottom := top + 3*(barH+gap) - gap
+		bottom := top + float64(len(variants))*(barH+gap) - gap
 		for d := lo; d <= hi; d++ {
 			gx := logX(math.Pow(10, d), lo, hi, left, right)
 			s.line(gx, top, gx, bottom, "#e5e7eb", 1, false)
@@ -562,7 +557,7 @@ func chartArena(sc []*scenario, machine, path string, arena map[string]benchVal)
 		}
 		for i, v := range variants {
 			by := top + float64(i)*(barH+gap)
-			label := map[string]string{"Heap": "heap", "ArenaPerMessage": "arena / message", "ArenaBatch100": "arena / 100 msgs"}[v.name]
+			label := map[string]string{"Heap": "heap", "ArenaPerMessage": "arena EXPERIMENTAL"}[v.name]
 			s.text(left-10, by+barH/2+4, label, "end", 11.5, "#374151", false)
 			bw := math.Max(logX(vals[i].ns, lo, hi, left, right)-left, 3)
 			s.rect(left, by, bw, barH, v.color, 3)

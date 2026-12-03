@@ -136,22 +136,6 @@ func BenchmarkUnmarshalArena(b *testing.B) {
 				a.Free()
 			}
 		})
-		b.Run(s.Name+"/ArenaBatch100", func(b *testing.B) {
-			b.ReportAllocs()
-			b.SetBytes(int64(len(w)) * 100)
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				a := arena.NewArena()
-				for j := 0; j < 100; j++ {
-					msg := newArenaMsg(a, s)
-					if err := proto.UnmarshalArena(a, w, msg); err != nil {
-						b.Fatal(err)
-					}
-					touch(msg)
-				}
-				a.Free()
-			}
-		})
 	}
 }
 
@@ -253,22 +237,6 @@ func BenchmarkMarshalArena(b *testing.B) {
 				a.Free()
 			}
 		})
-		b.Run(s.Name+"/ArenaBatch100", func(b *testing.B) {
-			b.ReportAllocs()
-			b.SetBytes(int64(size) * 100)
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				a := arena.NewArena()
-				for j := 0; j < 100; j++ {
-					out, err := proto.MarshalArena(a, s.PBVal)
-					if err != nil {
-						b.Fatal(err)
-					}
-					sink += len(out)
-				}
-				a.Free()
-			}
-		})
 	}
 }
 
@@ -311,26 +279,6 @@ func BenchmarkRoundTripArena(b *testing.B) {
 					b.Fatal(err)
 				}
 				touch(msg)
-				a.Free()
-			}
-		})
-		b.Run(s.Name+"/ArenaBatch100", func(b *testing.B) {
-			b.ReportAllocs()
-			b.SetBytes(int64(size) * 100)
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				a := arena.NewArena()
-				for j := 0; j < 100; j++ {
-					out, err := proto.MarshalArena(a, s.PBVal)
-					if err != nil {
-						b.Fatal(err)
-					}
-					msg := newArenaMsg(a, s)
-					if err := proto.UnmarshalArena(a, out, msg); err != nil {
-						b.Fatal(err)
-					}
-					touch(msg)
-				}
 				a.Free()
 			}
 		})

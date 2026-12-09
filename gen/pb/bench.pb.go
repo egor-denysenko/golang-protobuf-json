@@ -898,7 +898,7 @@ const file_bench_proto_rawDesc = "" +
 	"\x14ORDER_STATUS_PENDING\x10\x01\x12\x15\n" +
 	"\x11ORDER_STATUS_PAID\x10\x02\x12\x18\n" +
 	"\x14ORDER_STATUS_SHIPPED\x10\x03\x12\x1a\n" +
-	"\x16ORDER_STATUS_DELIVERED\x10\x04B9Z7github.com/tillknuesting/golang-protobuf-json/gen/pb;pbb\x06proto3"
+	"\x16ORDER_STATUS_DELIVERED\x10\x04B:Z8github.com/egor-denysenko/golang-protobuf-json/gen/pb;pbb\x06proto3"
 
 var (
 	file_bench_proto_rawDescOnce sync.Once

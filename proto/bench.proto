@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package bench.v1;
 
-option go_package = "github.com/tillknuesting/golang-protobuf-json/gen/pb;pb";
+option go_package = "github.com/egor-denysenko/golang-protobuf-json/gen/pb;pb";
 
 // Scenario 1: small event — Kafka/API event, analytics click, ~1 record per message.
 enum EventType {

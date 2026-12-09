@@ -1,13 +1,13 @@
-module github.com/tillknuesting/golang-protobuf-json/arena
+module github.com/egor-denysenko/golang-protobuf-json/arena
 
 go 1.27.4
 
-replace github.com/tillknuesting/golang-protobuf-json => ../
+replace github.com/egor-denysenko/golang-protobuf-json => ../
 
 replace google.golang.org/protobuf => ./third_party/protobuf
 
 require (
-	github.com/tillknuesting/golang-protobuf-json v0.0.0-00010101000000-000000000000
+	github.com/egor-denysenko/golang-protobuf-json v0.0.0-00010101000000-000000000000
 	google.golang.org/protobuf v1.36.12
 )
 

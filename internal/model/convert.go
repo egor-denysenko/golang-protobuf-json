@@ -1,6 +1,6 @@
 package model
 
-import pb "github.com/tillknuesting/golang-protobuf-json/gen/pb"
+import pb "github.com/egor-denysenko/golang-protobuf-json/gen/pb"
 
 func (e *SmallEvent) ToPB() *pb.SmallEvent {
 	return &pb.SmallEvent{

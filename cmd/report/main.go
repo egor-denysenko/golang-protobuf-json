@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tillknuesting/golang-protobuf-json/internal/codecs"
+	"github.com/egor-denysenko/golang-protobuf-json/internal/codecs"
 )
 
 var sink any

@@ -15,7 +15,7 @@ import (
 	"github.com/pierrec/lz4/v4"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/tillknuesting/golang-protobuf-json/internal/codecs"
+	"github.com/egor-denysenko/golang-protobuf-json/internal/codecs"
 )
 
 // TestRoundTrip: decoded value must equal the original for every codec.

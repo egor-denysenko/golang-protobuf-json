@@ -20,8 +20,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/tillknuesting/golang-protobuf-json/gen/pb"
-	"github.com/tillknuesting/golang-protobuf-json/internal/codecs"
+	pb "github.com/egor-denysenko/golang-protobuf-json/gen/pb"
+	"github.com/egor-denysenko/golang-protobuf-json/internal/codecs"
 )
 
 var sink int

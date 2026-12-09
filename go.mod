@@ -1,4 +1,4 @@
-module github.com/tillknuesting/golang-protobuf-json
+module github.com/egor-denysenko/golang-protobuf-json
 
 go 1.27.4
 

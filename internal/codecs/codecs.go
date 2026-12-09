@@ -17,9 +17,9 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/tillknuesting/golang-protobuf-json/gen/pb"
-	"github.com/tillknuesting/golang-protobuf-json/internal/easymodel"
-	"github.com/tillknuesting/golang-protobuf-json/internal/model"
+	pb "github.com/egor-denysenko/golang-protobuf-json/gen/pb"
+	"github.com/egor-denysenko/golang-protobuf-json/internal/easymodel"
+	"github.com/egor-denysenko/golang-protobuf-json/internal/model"
 )
 
 // VTMessage is implemented by every vtprotobuf-generated message.

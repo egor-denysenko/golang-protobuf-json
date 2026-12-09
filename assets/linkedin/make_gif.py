@@ -168,7 +168,7 @@ def base():
     # footer, static for the whole animation
     d.rectangle([0, 552, W, H], fill=BLACK)
     track(d, (40, 568), "FULL BENCHMARKS — 9 CODECS × 5 PAYLOADS", mono(15, 700), MINT, 1)
-    d.text((40, 594), "github.com/tillknuesting/golang-protobuf-json", font=mono(17, 700), fill=WHITE)
+    d.text((40, 594), "github.com/egor-denysenko/golang-protobuf-json", font=mono(17, 700), fill=WHITE)
     d.text((W - 40, 594), "OPEN DATA · REPRODUCIBLE", font=mono(13, 500), fill=(170, 170, 170), anchor="ra")
     return img
 

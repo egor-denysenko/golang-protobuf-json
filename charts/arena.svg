@@ -7,28 +7,26 @@
 <text x="365.0" y="90.0" text-anchor="start" font-size="11" fill="#6b7280" font-weight="normal">— single analytics/API event, 10 fields, 3-entry map</text>
 <line x1="215.0" y1="100.0" x2="215.0" y2="139.0" stroke="#e5e7eb" stroke-width="1.0"/>
 <text x="215.0" y="155.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">1.00 µs</text>
-<line x1="582.5" y1="100.0" x2="582.5" y2="139.0" stroke="#e5e7eb" stroke-width="1.0"/>
-<text x="582.5" y="155.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">10.0 µs</text>
 <line x1="950.0" y1="100.0" x2="950.0" y2="139.0" stroke="#e5e7eb" stroke-width="1.0"/>
-<text x="950.0" y="155.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">100 µs</text>
+<text x="950.0" y="155.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">10.0 µs</text>
 <text x="205.0" y="112.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">heap</text>
-<rect x="215.0" y="100.0" width="343.7" height="17.0" fill="#e07b39" rx="3.0"/>
-<text x="565.7" y="112.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">8.61 µs · 30 allocs</text>
+<rect x="215.0" y="100.0" width="535.6" height="17.0" fill="#e07b39" rx="3.0"/>
+<text x="757.6" y="112.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">5.35 µs · 30 allocs</text>
 <text x="205.0" y="134.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">arena EXPERIMENTAL</text>
-<rect x="215.0" y="122.0" width="383.5" height="17.0" fill="#b23a8f" rx="3.0"/>
-<text x="605.5" y="134.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">11.1 µs · 23 allocs</text>
+<rect x="215.0" y="122.0" width="356.2" height="17.0" fill="#b23a8f" rx="3.0"/>
+<text x="578.2" y="134.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">3.05 µs · 23 allocs</text>
 <text x="215.0" y="194.0" text-anchor="start" font-size="14" fill="#111827" font-weight="bold">MediumOrder</text>
 <text x="365.0" y="194.0" text-anchor="start" font-size="11" fill="#6b7280" font-weight="normal">— nested e-commerce order, 5 line items, maps+tags</text>
 <line x1="215.0" y1="204.0" x2="215.0" y2="243.0" stroke="#e5e7eb" stroke-width="1.0"/>
-<text x="215.0" y="259.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">10.0 µs</text>
+<text x="215.0" y="259.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">1.00 µs</text>
 <line x1="950.0" y1="204.0" x2="950.0" y2="243.0" stroke="#e5e7eb" stroke-width="1.0"/>
-<text x="950.0" y="259.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">100 µs</text>
+<text x="950.0" y="259.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">10.0 µs</text>
 <text x="205.0" y="216.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">heap</text>
-<rect x="215.0" y="204.0" width="257.4" height="17.0" fill="#e07b39" rx="3.0"/>
-<text x="479.4" y="216.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">22.4 µs · 87 allocs</text>
+<rect x="215.0" y="204.0" width="679.2" height="17.0" fill="#e07b39" rx="3.0"/>
+<text x="901.2" y="216.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">8.39 µs · 87 allocs</text>
 <text x="205.0" y="238.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">arena EXPERIMENTAL</text>
-<rect x="215.0" y="226.0" width="291.1" height="17.0" fill="#b23a8f" rx="3.0"/>
-<text x="513.1" y="238.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">24.9 µs · 48 allocs</text>
+<rect x="215.0" y="226.0" width="655.7" height="17.0" fill="#b23a8f" rx="3.0"/>
+<text x="877.7" y="238.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">7.80 µs · 48 allocs</text>
 <text x="215.0" y="298.0" text-anchor="start" font-size="14" fill="#111827" font-weight="bold">LargeBatch</text>
 <text x="365.0" y="298.0" text-anchor="start" font-size="11" fill="#6b7280" font-weight="normal">— 500 x SmallEvent (list API / bulk import)</text>
 <line x1="215.0" y1="308.0" x2="215.0" y2="347.0" stroke="#e5e7eb" stroke-width="1.0"/>
@@ -36,23 +34,23 @@
 <line x1="950.0" y1="308.0" x2="950.0" y2="347.0" stroke="#e5e7eb" stroke-width="1.0"/>
 <text x="950.0" y="363.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">10.0 ms</text>
 <text x="205.0" y="320.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">heap</text>
-<rect x="215.0" y="308.0" width="416.2" height="17.0" fill="#e07b39" rx="3.0"/>
-<text x="638.2" y="320.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">3.68 ms · 14873 allocs</text>
+<rect x="215.0" y="308.0" width="120.5" height="17.0" fill="#e07b39" rx="3.0"/>
+<text x="342.5" y="320.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">1.46 ms · 14873 allocs</text>
 <text x="205.0" y="342.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">arena EXPERIMENTAL</text>
-<rect x="215.0" y="330.0" width="433.7" height="17.0" fill="#b23a8f" rx="3.0"/>
-<text x="655.7" y="342.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">3.89 ms · 10013 allocs</text>
+<rect x="215.0" y="330.0" width="76.2" height="17.0" fill="#b23a8f" rx="3.0"/>
+<text x="298.2" y="342.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">1.27 ms · 10013 allocs</text>
 <text x="215.0" y="402.0" text-anchor="start" font-size="14" fill="#111827" font-weight="bold">Telemetry</text>
 <text x="365.0" y="402.0" text-anchor="start" font-size="11" fill="#6b7280" font-weight="normal">— 2000 float64 + 2000 int64 + 2000 float32 (IoT time series)</text>
 <line x1="215.0" y1="412.0" x2="215.0" y2="451.0" stroke="#e5e7eb" stroke-width="1.0"/>
-<text x="215.0" y="467.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">100 µs</text>
+<text x="215.0" y="467.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">10.0 µs</text>
 <line x1="950.0" y1="412.0" x2="950.0" y2="451.0" stroke="#e5e7eb" stroke-width="1.0"/>
-<text x="950.0" y="467.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">1.00 ms</text>
+<text x="950.0" y="467.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">100 µs</text>
 <text x="205.0" y="424.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">heap</text>
-<rect x="215.0" y="412.0" width="20.4" height="17.0" fill="#e07b39" rx="3.0"/>
-<text x="242.4" y="424.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">107 µs · 5 allocs</text>
+<rect x="215.0" y="412.0" width="450.5" height="17.0" fill="#e07b39" rx="3.0"/>
+<text x="672.5" y="424.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">41.0 µs · 5 allocs</text>
 <text x="205.0" y="446.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">arena EXPERIMENTAL</text>
-<rect x="215.0" y="434.0" width="99.8" height="17.0" fill="#b23a8f" rx="3.0"/>
-<text x="321.8" y="446.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">137 µs · 6 allocs</text>
+<rect x="215.0" y="434.0" width="458.6" height="17.0" fill="#b23a8f" rx="3.0"/>
+<text x="680.6" y="446.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">42.1 µs · 6 allocs</text>
 <text x="215.0" y="506.0" text-anchor="start" font-size="14" fill="#111827" font-weight="bold">LogEntry</text>
 <text x="365.0" y="506.0" text-anchor="start" font-size="11" fill="#6b7280" font-weight="normal">— structured log: long strings, stack trace, 20-entry map</text>
 <line x1="215.0" y1="516.0" x2="215.0" y2="555.0" stroke="#e5e7eb" stroke-width="1.0"/>
@@ -60,11 +58,11 @@
 <line x1="950.0" y1="516.0" x2="950.0" y2="555.0" stroke="#e5e7eb" stroke-width="1.0"/>
 <text x="950.0" y="571.0" text-anchor="middle" font-size="10" fill="#9ca3af" font-weight="normal">100 µs</text>
 <text x="205.0" y="528.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">heap</text>
-<rect x="215.0" y="516.0" width="455.7" height="17.0" fill="#e07b39" rx="3.0"/>
-<text x="677.7" y="528.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">41.7 µs · 180 allocs</text>
+<rect x="215.0" y="516.0" width="100.3" height="17.0" fill="#e07b39" rx="3.0"/>
+<text x="322.3" y="528.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">13.7 µs · 180 allocs</text>
 <text x="205.0" y="550.5" text-anchor="end" font-size="12" fill="#374151" font-weight="normal">arena EXPERIMENTAL</text>
-<rect x="215.0" y="538.0" width="480.6" height="17.0" fill="#b23a8f" rx="3.0"/>
-<text x="702.6" y="550.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">45.1 µs · 133 allocs</text>
+<rect x="215.0" y="538.0" width="97.7" height="17.0" fill="#b23a8f" rx="3.0"/>
+<text x="319.7" y="550.5" text-anchor="start" font-size="11" fill="#374151" font-weight="normal">13.6 µs · 133 allocs</text>
 <text x="28.0" y="626.0" text-anchor="start" font-size="10" fill="#9ca3af" font-weight="normal">Allocs = GC-visible objects per decode (maps and slice backings stay on the heap). Raw data: results/arena.txt.</text>
-<text x="1072.0" y="626.0" text-anchor="end" font-size="10" fill="#9ca3af" font-weight="normal">Raspberry Pi 4 Model B Rev 1.4 · go1.27.4  linux/arm64, 4 CPUs</text>
+<text x="1072.0" y="626.0" text-anchor="end" font-size="10" fill="#9ca3af" font-weight="normal">AMD Ryzen 7 5700U with Radeon Graphics · go1.27.4  linux/amd64, 16 CPUs</text>
 </svg>

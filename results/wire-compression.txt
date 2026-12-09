@@ -1,0 +1,19 @@
+=== RUN   TestWireSizesCompressed
+    correctness_test.go:205: SmallEvent   stdjson    raw=    267  gzip=    217 (  2169µs)  zstd-fast=    282 (   860µs)  zstd=    282 (  3002µs)  zstd-best=    218 (  5551µs)  s2=    272 (     2µs)  lz4=    269 (    63µs)  brotli-11=    175 (  1689µs)
+    correctness_test.go:205: SmallEvent   fxamacker  raw=    219  gzip=    219 (    70µs)  zstd-fast=    232 (   193µs)  zstd=    232 (   584µs)  zstd-best=    210 (  1131µs)  s2=    223 (     2µs)  lz4=    221 (     3µs)  brotli-11=    171 (  1519µs)
+    correctness_test.go:205: SmallEvent   protobuf   raw=    155  gzip=    180 (    29µs)  zstd-fast=    168 (   162µs)  zstd=    168 (   474µs)  zstd-best=    168 (   826µs)  s2=    159 (     2µs)  lz4=    157 (     3µs)  brotli-11=    140 (  1670µs)
+    correctness_test.go:205: MediumOrder  stdjson    raw=    968  gzip=    515 (   108µs)  zstd-fast=    524 (   243µs)  zstd=    514 (  1220µs)  zstd-best=    517 (  3396µs)  s2=    715 (     9µs)  lz4=    705 (     9µs)  brotli-11=    421 (  2758µs)
+    correctness_test.go:205: MediumOrder  fxamacker  raw=    810  gzip=    492 (    62µs)  zstd-fast=    518 (   257µs)  zstd=    487 (   844µs)  zstd-best=    483 (  3058µs)  s2=    603 (     4µs)  lz4=    606 (     8µs)  brotli-11=    418 (  2433µs)
+    correctness_test.go:205: MediumOrder  protobuf   raw=    481  gzip=    414 (    58µs)  zstd-fast=    422 (   239µs)  zstd=    419 (   735µs)  zstd-best=    435 (  2116µs)  s2=    486 (     3µs)  lz4=    442 (     5µs)  brotli-11=    349 (  2410µs)
+    correctness_test.go:205: LargeBatch   stdjson    raw= 134400  gzip=  22073 (  1011µs)  zstd-fast=  21656 (   738µs)  zstd=  22400 (  1583µs)  zstd-best=  20733 ( 26980µs)  s2=  37289 (   190µs)  lz4=  37584 (   243µs)  brotli-11=  17540 (224018µs)
+    correctness_test.go:205: LargeBatch   fxamacker  raw= 109406  gzip=  23833 (   916µs)  zstd-fast=  24531 (   808µs)  zstd=  24121 (  1471µs)  zstd-best=  22554 ( 26543µs)  s2=  36789 (   147µs)  lz4=  36251 (   237µs)  brotli-11=  18283 (203747µs)
+    correctness_test.go:205: LargeBatch   protobuf   raw=  78836  gzip=  24569 (   990µs)  zstd-fast=  27511 (   783µs)  zstd=  25480 (  1570µs)  zstd-best=  23747 ( 26952µs)  s2=  36689 (   141µs)  lz4=  37484 (   270µs)  brotli-11=  18380 (140506µs)
+    correctness_test.go:205: Telemetry    stdjson    raw=  51470  gzip=  14388 (   578µs)  zstd-fast=  11365 (   647µs)  zstd=  11013 (  1613µs)  zstd-best=  10015 ( 31929µs)  s2=  25390 (    97µs)  lz4=  23188 (   156µs)  brotli-11=   7956 ( 85108µs)
+    correctness_test.go:205: Telemetry    fxamacker  raw=  46113  gzip=  15716 (   585µs)  zstd-fast=  14491 (   658µs)  zstd=  14230 (  1356µs)  zstd-best=  13151 ( 30990µs)  s2=  22990 (    87µs)  lz4=  22178 (   159µs)  brotli-11=  10469 ( 73775µs)
+    correctness_test.go:205: Telemetry    protobuf   raw=  36039  gzip=  14390 (   552µs)  zstd-fast=  21870 (   462µs)  zstd=  14657 (  1296µs)  zstd-best=  14106 ( 30591µs)  s2=  27071 (    76µs)  lz4=  27255 (   110µs)  brotli-11=   9298 ( 69756µs)
+    correctness_test.go:205: LogEntry     stdjson    raw=   1895  gzip=    747 (    83µs)  zstd-fast=    822 (   317µs)  zstd=    760 (   896µs)  zstd-best=    748 ( 11176µs)  s2=    990 (     7µs)  lz4=   1125 (    17µs)  brotli-11=    655 ( 16684µs)
+    correctness_test.go:205: LogEntry     fxamacker  raw=   1744  gzip=    741 (    88µs)  zstd-fast=    803 (   344µs)  zstd=    773 (   886µs)  zstd-best=    741 ( 10648µs)  s2=    967 (     6µs)  lz4=   1092 (    15µs)  brotli-11=    660 ( 17179µs)
+    correctness_test.go:205: LogEntry     protobuf   raw=   1766  gzip=    770 (    97µs)  zstd-fast=    833 (   335µs)  zstd=    810 (   862µs)  zstd-best=    777 ( 11038µs)  s2=    957 (    10µs)  lz4=   1077 (    18µs)  brotli-11=    680 (  4105µs)
+--- PASS: TestWireSizesCompressed (1.12s)
+PASS
+ok  	github.com/egor-denysenko/golang-protobuf-json/bench	1.191s

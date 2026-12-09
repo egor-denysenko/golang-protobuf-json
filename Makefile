@@ -16,10 +16,10 @@ test:
 sizes:
 	go test ./bench/ -run TestWireSizes -v -count=1
 
-## Wire sizes under gzip/zstd/s2/lz4/brotli -> results/wire-compression-amd64.txt
+## Wire sizes under gzip/zstd/s2/lz4/brotli -> results/wire-compression.txt
 sizes-compressed:
 	mkdir -p results
-	go test ./bench/ -run TestWireSizesCompressed -v -count=1 | tee results/wire-compression-amd64.txt
+	go test ./bench/ -run TestWireSizesCompressed -v -count=1 | tee results/wire-compression.txt
 
 ## Full benchmark suite -> results/bench.txt (slow on small machines)
 bench:

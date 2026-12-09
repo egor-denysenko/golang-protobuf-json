@@ -1,4 +1,4 @@
-.PHONY: all gen test bench bench-short report charts gif sizes vet arena-setup arena-test arena-bench
+.PHONY: all gen test bench bench-short report charts gif sizes sizes-compressed vet arena-setup arena-test arena-bench
 
 all: vet test report charts
 
@@ -9,12 +9,17 @@ gen:
 vet:
 	go vet ./...
 
-## Correctness (round-trip equality x45, vt<->official interop, wire sizes)
+## Correctness (round-trip equality x55, vt<->official interop, wire sizes)
 test:
 	go test ./... -count=1
 
 sizes:
 	go test ./bench/ -run TestWireSizes -v -count=1
+
+## Wire sizes under gzip/zstd/s2/lz4/brotli -> results/wire-compression-amd64.txt
+sizes-compressed:
+	mkdir -p results
+	go test ./bench/ -run TestWireSizesCompressed -v -count=1 | tee results/wire-compression-amd64.txt
 
 ## Full benchmark suite -> results/bench.txt (slow on small machines)
 bench:

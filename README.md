@@ -3,7 +3,7 @@
 Measured comparison of JSON and Protobuf serialization in Go — CPU
 (marshal / unmarshal / round-trip ns/op and MB/s), memory (B/op,
 allocs/op, GC garbage rate) and wire size (raw + gzip) — across
-**9 codecs** and **5 real-world-shaped payloads**, from a 155-byte event
+**11 codecs** and **5 real-world-shaped payloads**, from a 155-byte event
 to a 134 KB batch.
 
 > **Reference machine for the numbers below:** Raspberry Pi 4 Model B
@@ -49,6 +49,11 @@ to a 134 KB batch.
   libraries on these shapes.
 - **protojson is for debugging/transcoding, never a hot path**:
   2–5× slower than stdlib JSON with 3–8× the allocations.
+- **CBOR is a sidegrade, not a shortcut** (measured on amd64, see
+  [CBOR](#cbor-binary-without-a-schema)): 81–92% of JSON's wire size,
+  but on object-shaped payloads the best JSON libraries match or beat
+  both CBOR libraries. It only pulls ahead on numeric data — where
+  packed Protobuf still wins by another 2.6×.
 - **Memory**: decoding allocates roughly the same object graph in every
   codec (LargeBatch: ~5,870 allocs to build 500 events). Format choice
   mainly changes *marshal* garbage and CPU — it does not make the
@@ -57,13 +62,14 @@ to a 134 KB batch.
 ## Reproduce
 
 ```bash
-go test ./... -count=1                                   # correctness: 45 round-trips + interop
+go test ./... -count=1                                   # correctness: 55 round-trips + interop
 go run ./cmd/report -out RESULTS.md                       # aggregated tables (this README's data)
 go run ./cmd/charts                                       # regenerate charts/*.svg from RESULTS.md
 python3 assets/linkedin/make_gif.py                       # regenerate the LinkedIn GIF (requires Pillow)
 go test ./bench/ -bench=. -benchmem -benchtime=1s -count=3  # full native benchmarks
 go test ./bench/ -bench='BenchmarkMarshal/MediumOrder' -benchmem  # one cell
 go test ./bench/ -run TestWireSizes -v                    # wire sizes only
+go test ./bench/ -run TestWireSizesCompressed -v          # wire sizes: gzip vs zstd/s2/lz4/brotli
 make bench        # full suite -> results/bench.txt   (see Makefile)
 ```
 
@@ -73,7 +79,7 @@ benchmarks run without `protoc`. To regenerate after editing
 
 ## What's being measured
 
-### Codecs (9 + 1 experimental arena variant)
+### Codecs (11 + 1 experimental arena variant)
 
 | Codec | Module | Impl. approach |
 |---|---|---|
@@ -83,6 +89,8 @@ benchmarks run without `protoc`. To regenerate after editing
 | `sonic` | `github.com/bytedance/sonic` v1.15.5 | JIT/asm-accelerated |
 | `segmentio` | `github.com/segmentio/encoding/json` v0.5.4 | reflection + asm helpers |
 | `easyjson` | `github.com/mailru/easyjson` v0.9.2 | code generation |
+| `fxamacker` | `github.com/fxamacker/cbor/v2` v2.10.0 | reflection, CBOR output |
+| `ugorji` | `github.com/ugorji/go/codec` v1.3.2 (CBOR handle) | reflection + cached type plans, CBOR output |
 | `protobuf` | `google.golang.org/protobuf` v1.36.12 | reflection (official) |
 | `protobuf-arena` **(experimental)** | patched `google.golang.org/protobuf` v1.36.12 + `GOEXPERIMENT=arenas` (separate `arena/` module) | reflection + arena allocation |
 | `vtprotobuf` | `github.com/planetscale/vtprotobuf` v0.6.0 | code generation |
@@ -90,8 +98,11 @@ benchmarks run without `protoc`. To regenerate after editing
 
 Deliberately excluded: `gogo/protobuf` and `json-iterator` (both
 unmaintained), and `github.com/golang/protobuf` v1 (a shim over the
-official runtime, so identical performance). MessagePack/CBOR/etc. are
-out of scope.
+official runtime, so identical performance). MessagePack/etc. are
+out of scope; CBOR is covered by `fxamacker` and `ugorji` (see
+[CBOR results](#cbor-binary-without-a-schema)). Code-generated CBOR
+(`whyrusleeping/cbor-gen`, the Filecoin/IPFS library) is excluded because
+its type model has no floats — it cannot carry the Telemetry scenario.
 
 ### Scenarios (5) — same logical data in both formats
 
@@ -111,14 +122,14 @@ structs in `internal/model/`, generated deterministically
 
 - Two independent harnesses over one scenario/codec registry
   (`internal/codecs`): native `go test -bench -benchmem`
-  (`bench/bench_test.go`, 149 benchmarks incl. a parallel-marshal set)
+  (`bench/bench_test.go`, 181 benchmarks incl. a parallel-marshal set)
   and `cmd/report`, which calibrates each cell to ~300 ms, takes the min
   of 3 runs, and derives B/op + allocs/op from `runtime.MemStats`
   deltas. Spot cells agree within ~5% and no ranking differs between
   the two.
 - Every benchmark first round-trips once (a codec that encodes garbage
   fails before timing); correctness is additionally asserted for all
-  45 scenario×codec pairs in `TestRoundTrip`, plus official↔vtprotobuf
+  55 scenario×codec pairs in `TestRoundTrip`, plus official↔vtprotobuf
   byte interop.
 - Decoded/encoded results are sunk to a package-level variable so the
   compiler cannot elide the work.
@@ -149,6 +160,11 @@ compression lessons:
    gzip CPU and the uncompressed size in memory.
 2. Don't gzip tiny messages: compressed SmallEvent Protobuf (180 B) is
    larger than raw (155 B); headers and framing dominate.
+
+Modern compressors change this picture further — zstd beats gzip on
+numeric data, and brotli-11 beats both everywhere while reversing the
+format ranking on telemetry: see
+[Wire size under modern compression](#wire-size-under-modern-compression-zstd-s2-lz4-brotli).
 
 ![Wire size, raw and gzipped](charts/wire-size.svg?v=4)
 
@@ -301,6 +317,142 @@ round-trip (~390/ms decode-only) with the best codec.)
   mostly `memcpy` of the same bytes); expect ≤ 3× CPU and < 10% size
   difference, and decide on other grounds (schema, readability).
 
+## CBOR: binary without a schema
+
+Added after the original study: two CBOR libraries — `fxamacker`
+(fxamacker/cbor v2.10.0, the de facto standard) and `ugorji`
+(ugorji/go/codec v1.3.2, CBOR handle) — on the same five scenarios,
+decoding into the same Go structs and reading the same `json` tags.
+CBOR is self-describing binary: field *names* still travel as strings
+(no field numbers, no schema, no codegen), numbers are binary, and
+maps/arrays keep JSON's shape. Code-generated CBOR
+(`whyrusleeping/cbor-gen`) is absent because its type model has no
+floats — it cannot carry Telemetry.
+
+> **Machine caveat:** the tables above are the Raspberry Pi 4 reference.
+> The CBOR numbers below were measured on an AMD Ryzen 7 5700U
+> (linux/amd64, Go 1.27.4, min of 7 calibrated runs; full tables:
+> [results/amd64-report.md](results/amd64-report.md)). amd64 favours
+> sonic more than the Pi does — compare *within* this section, and treat
+> < 20% gaps as ties. The reference tables and charts will include CBOR
+> after the next `make report charts` on the Pi.
+
+Round-trip (ns/op, one amd64 run, lower is better):
+
+| Codec | SmallEvent | MediumOrder | LargeBatch | Telemetry | LogEntry |
+|---|--:|--:|--:|--:|--:|
+| stdjson | 8,930 | 25,805 | 4,454,458 | 1,594,614 | 50,607 |
+| goccy | 4,514 | 12,559 | 2,022,167 | 908,852 | 20,510 |
+| sonic | 3,573 | 10,405 | 1,693,974 | 700,693 | 14,673 |
+| easyjson | 6,041 | 14,031 | 2,698,782 | 1,562,042 | 24,731 |
+| fxamacker (CBOR) | 5,411 | 17,299 | 2,419,019 | 580,665 | 17,367 |
+| ugorji (CBOR) | 6,060 | 21,331 | 2,325,125 | **362,085** | 15,864 |
+| protobuf | 7,257 | 22,460 | 3,249,695 | 137,405 | 40,837 |
+| vtprotobuf | **1,926** | **7,683** | **1,038,468** | 134,224 | **14,245** |
+
+- **On object-shaped payloads CBOR is a sidegrade, not an upgrade.**
+  Both libraries lose to sonic/goccy on SmallEvent, MediumOrder and
+  LargeBatch (MediumOrder: fxamacker 17.3 µs vs sonic 10.4 µs). String
+  keys still must be parsed and matched, and the decoded object graph
+  is identical — binary numbers alone don't buy much when strings and
+  object-building dominate. They do beat *stdlib* JSON everywhere
+  (1.2–4.4×) and the official protobuf runtime in 4/5 scenarios
+  (LogEntry: 16–17 µs vs 41 µs), but vtprotobuf still wins everything.
+- **Numeric data is CBOR's one CPU win**: ugorji Telemetry (362 µs) is
+  1.9× faster than the best JSON library (sonic, 701 µs) and 4.4×
+  faster than stdlib. Packed protobuf is another 2.6× ahead (137 µs):
+  CBOR arrays are *not* packed — every element carries its own header
+  byte, where protobuf bulk-copies the whole slice.
+- **The two libraries split the work**: fxamacker marshals faster with
+  a flat **2 allocs/op** at every size (joining goccy and vtprotobuf);
+  ugorji decodes faster (cached type plans) and wins the round-trip on
+  the batch, numeric and string-heavy shapes (3/5). ugorji's marshal
+  buffer growth costs 515 KB of garbage on LargeBatch vs fxamacker's
+  116 KB.
+- **Telemetry decode garbage is protobuf-class**: ugorji 6 allocs /
+  41 KB, fxamacker 8 / 41 KB, vs 29–41 allocs / 103–173 KB for the JSON
+  decoders.
+
+Wire size (both CBOR libraries produced identical sizes everywhere —
+same defaults: definite lengths, unsorted maps, 64-bit floats):
+
+| Scenario | JSON B | CBOR B | CBOR/JSON | Protobuf B | CBOR gzip B | JSON gzip B |
+|---|--:|--:|--:|--:|--:|--:|
+| SmallEvent | 267 | 219 | 82% | 155 | 219 | 217 |
+| MediumOrder | 968 | 810 | 84% | 481 | 492 | 515 |
+| LargeBatch | 134,400 | 109,406 | 81% | 78,836 | 23,800 | 22,073 |
+| Telemetry | 51,470 | 46,113 | 90% | 36,039 | 15,716 | 14,388 |
+| LogEntry | 1,895 | 1,744 | 92% | 1,766 | 736 | 747 |
+
+CBOR saves 8–19% over JSON raw — field names still cost full strings,
+so it cannot approach protobuf's 1-byte tags (50–70% of JSON). On
+LogEntry it is the *smallest of the three* (1,744 B): CBOR maps skip
+protobuf's per-entry message wrapper. gzip erases the advantage again:
+gzipped JSON stays smallest on LargeBatch, and on Telemetry CBOR gzips
+*worse* than both (15.7 KB vs ~14.4 KB). Under zstd/brotli the gap
+closes further — see
+[modern compression](#wire-size-under-modern-compression-zstd-s2-lz4-brotli).
+
+**Verdict**: CBOR's case is not speed — it is binary compactness with
+JSON's data model and zero schema/codegen machinery (plus
+deterministic-encoding modes for signing, not measured here). Choose it
+when you want a self-describing binary format without a `protoc`
+pipeline (COSE/WebAuthn-style ecosystems); do not choose it to save CPU
+over a good JSON library, and do not expect it to catch vtprotobuf.
+
+## Wire size under modern compression (zstd, s2, lz4, brotli)
+
+gzip is not the whole compression story. `TestWireSizesCompressed`
+re-measures the same JSON / CBOR / Protobuf bytes under zstd (3 levels,
+klauspost/compress v1.20.5), s2, lz4 (pierrec/lz4/v4 v4.1.35) and
+brotli quality 11 (andybalholm/brotli v1.3.0). Same amd64 machine and
+caveat as the CBOR section; sizes are exact, raw output in
+[results/wire-compression-amd64.txt](results/wire-compression-amd64.txt).
+Protobuf/CBOR map entries are emitted in nondeterministic order (library
+defaults), so their compressed sizes vary ~±1% between runs; stdlib JSON
+sorts map keys and is stable.
+
+| Scenario · format | raw | gzip | zstd-fast | zstd | zstd-best | s2 | lz4 | brotli-11 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| SmallEvent · JSON | 267 | 217 | 282 | 282 | 218 | 272 | 269 | 175 |
+| SmallEvent · CBOR | 219 | 219 | 232 | 232 | 210 | 223 | 221 | 171 |
+| SmallEvent · Protobuf | 155 | 180 | 168 | 168 | 168 | 159 | 157 | 139 |
+| MediumOrder · JSON | 968 | 515 | 524 | 514 | 517 | 715 | 705 | 421 |
+| MediumOrder · CBOR | 810 | 492 | 518 | 487 | 483 | 603 | 606 | 418 |
+| MediumOrder · Protobuf | 481 | 414 | 422 | 419 | 435 | 486 | 442 | 349 |
+| LargeBatch · JSON | 134,400 | 22,073 | 21,656 | 22,400 | 20,733 | 37,289 | 37,584 | 17,540 |
+| LargeBatch · CBOR | 109,406 | 23,841 | 24,523 | 24,161 | 22,521 | 36,889 | 36,205 | 18,272 |
+| LargeBatch · Protobuf | 78,836 | 24,610 | 27,672 | 25,542 | 23,735 | 36,683 | 37,615 | 18,386 |
+| Telemetry · JSON | 51,470 | 14,388 | 11,365 | 11,013 | 10,015 | 25,390 | 23,188 | 7,956 |
+| Telemetry · CBOR | 46,113 | 15,716 | 14,491 | 14,230 | 13,151 | 22,990 | 22,178 | 10,469 |
+| Telemetry · Protobuf | 36,039 | 14,390 | 21,872 | 14,657 | 14,106 | 27,071 | 27,255 | 9,298 |
+| LogEntry · JSON | 1,895 | 747 | 822 | 760 | 748 | 990 | 1,125 | 655 |
+| LogEntry · CBOR | 1,744 | 741 | 804 | 775 | 741 | 974 | 1,091 | 663 |
+| LogEntry · Protobuf | 1,766 | 766 | 838 | 809 | 775 | 970 | 1,073 | 676 |
+
+- **brotli-11 is smallest in every single cell** — 15–45% below gzip
+  (SmallEvent JSON 175 vs 217 B; Telemetry JSON 7,956 vs 14,388 B). The
+  price is CPU: one-shot ~1–17 ms per small message and ~150–220 ms per
+  134 KB batch on this machine — cold paths and static assets, never a
+  hot RPC path.
+- **zstd-default is the practical gzip replacement**: ≈ gzip size on
+  object shapes, clearly better on numeric data (Telemetry JSON 11,013
+  vs 14,388 B, −23%) at comparable speed. `zstd-fast` trades size for
+  speed and can end up *larger than raw* on tiny messages (282 > 267 B).
+  `zstd-best` buys ~5–10% over default for ~15–20× the CPU.
+- **Strong compression reverses the format ranking on numeric data**:
+  brotli-11 Telemetry is JSON 7,956 < Protobuf 9,298 < CBOR 10,469 B.
+  Rounded decimal text has structure; packed binary float mantissas are
+  near-random. "Protobuf is smaller" is a *raw-wire* claim.
+- **Repetitive batches converge**: brotli-11 LargeBatch is 17.5 / 18.3 /
+  18.4 KB — within 5% across formats. Compressed size tracks entropy,
+  not encoding verbosity.
+- **s2/lz4 are the speed tier**: the batch compresses to ~37 KB in
+  ~100–280 µs vs gzip's ~1 ms — 4–6× faster for ~1.7× the size.
+- **CBOR almost never wins compressed** (a LogEntry tie at best): its
+  8–19% raw edge evaporates. For smaller wire payloads, compressing
+  JSON beats migrating to CBOR.
+
 ## Experimental: what if Go had arenas?
 
 A separate question from format choice: decode allocates the whole
@@ -373,8 +525,10 @@ GOEXPERIMENT=arenas go test -run '^$' -bench=. -benchmem ..  # (see Makefile: ma
 | Internal RPC/events, CPU-bound | Protobuf + **vtprotobuf** | 2× over best JSON, 5× over stdlib; official runtime alone does *not* deliver this |
 | Numeric/telemetry/streaming data | Protobuf (either runtime) | 5–13× over JSON; packed scalars |
 | Bandwidth-bound, uncompressed | Protobuf | 50–70% of JSON size on structured data |
-| Bandwidth-bound, already gzip/zstd | either | compressed sizes within ~10%, JSON sometimes smaller |
+| Bandwidth-bound, already gzip/zstd | either | compressed sizes within ~10%, JSON sometimes smaller ([zstd/brotli data](#wire-size-under-modern-compression-zstd-s2-lz4-brotli)) |
+| Bandwidth-bound, CPU to spare (cold path) | brotli-11 over any format | 15–45% smaller than gzip; ~0.2 s per 134 KB — never a hot path |
 | Logs you must read by eye | JSON | Protobuf saves only 7% here anyway |
+| Self-describing binary, no schema/codegen pipeline | CBOR (`fxamacker` or `ugorji`) | 8–19% smaller than JSON; CPU is a sidegrade vs the best JSON libraries — pick it for format properties, not speed ([CBOR](#cbor-binary-without-a-schema), amd64) |
 | Debugging/printing a proto | `protojson` | correct tool — just never on a hot path (0.3–0.5× stdlib speed) |
 | Schema evolution across many services/languages | Protobuf | not a perf argument: field-number discipline, unknown-field tolerance, codegen in every language |
 
@@ -417,6 +571,13 @@ Choices/limitations affecting both:
    (`internal/easymodel`): its generated `MarshalJSON` methods would
    otherwise make every other JSON library delegate to it, corrupting
    the comparison.
+9. CBOR codecs run with library defaults: unsorted maps (Go map
+   iteration order makes key *order* nondeterministic between encodes;
+   sizes are stable), float64 kept at 64 bits (no shortest-float
+   narrowing), and field names taken from the same `json` tags as the
+   JSON codecs. Canonical/deterministic CBOR modes add sorting CPU and
+   are not measured. Both CBOR libraries decode into the same model
+   structs — no CBOR-specific twin is needed (unlike easyjson).
 
 ## Repository layout
 
@@ -435,6 +596,8 @@ scripts/gen.sh             protoc + plugins + easyjson regeneration
 RESULTS.md                 generated tables for the reference machine
 results/bench.txt          raw go test -bench output for the reference machine
 results/arena.txt         raw arena-experiment benchmark output
+results/amd64-report.md    cmd/report tables incl. CBOR, measured on amd64 (see README CBOR section)
+results/wire-compression-amd64.txt  raw gzip/zstd/s2/lz4/brotli wire-size matrix (amd64)
 arena/                     GOEXPERIMENT=arenas submodule (patched protobuf, see arena/README.md)
 ```
 

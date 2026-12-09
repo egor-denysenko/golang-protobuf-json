@@ -9,9 +9,11 @@ import (
 	"fmt"
 
 	sonic "github.com/bytedance/sonic"
+	fxcbor "github.com/fxamacker/cbor/v2"
 	goccy "github.com/goccy/go-json"
 	"github.com/mailru/easyjson"
 	segjson "github.com/segmentio/encoding/json"
+	ugcodec "github.com/ugorji/go/codec"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -88,10 +90,14 @@ func toEasy(s *Scenario) any {
 // callers can sink it (anti-DCE) and verify equality.
 type Codec struct {
 	Name      string
-	Format    string // "json" | "protobuf" | "protojson"
+	Format    string // "json" | "cbor" | "protobuf" | "protojson"
 	Marshal   func(s *Scenario) ([]byte, error)
 	Unmarshal func(s *Scenario, data []byte) (any, error)
 }
+
+// ugorjiCBOR caches per-type encode/decode plans; safe for concurrent use.
+// Zero value = definite-length encoding, unsorted maps (library defaults).
+var ugorjiCBOR ugcodec.CborHandle
 
 func jsonCodec(name string,
 	marshal func(any) ([]byte, error),
@@ -127,6 +133,26 @@ func Codecs() []Codec {
 					return nil, fmt.Errorf("%T is not easyjson.Unmarshaler", out)
 				}
 				return out, easyjson.Unmarshal(data, u)
+			}},
+		// CBOR: self-describing binary, same Go data model as JSON (no
+		// codegen, no schema). Both libraries read the model's `json` tags
+		// for field names, so keys match the JSON codecs byte-for-byte.
+		// Library defaults throughout (unsorted maps, no float narrowing).
+		{Name: "fxamacker", Format: "cbor",
+			Marshal: func(s *Scenario) ([]byte, error) { return fxcbor.Marshal(s.JSONVal) },
+			Unmarshal: func(s *Scenario, data []byte) (any, error) {
+				out := s.NewJSONTarget()
+				return out, fxcbor.Unmarshal(data, out)
+			}},
+		{Name: "ugorji", Format: "cbor",
+			Marshal: func(s *Scenario) ([]byte, error) {
+				var buf []byte
+				err := ugcodec.NewEncoderBytes(&buf, &ugorjiCBOR).Encode(s.JSONVal)
+				return buf, err
+			},
+			Unmarshal: func(s *Scenario, data []byte) (any, error) {
+				out := s.NewJSONTarget()
+				return out, ugcodec.NewDecoderBytes(data, &ugorjiCBOR).Decode(out)
 			}},
 		{Name: "protobuf", Format: "protobuf",
 			Marshal: func(s *Scenario) ([]byte, error) { return proto.Marshal(s.PBVal) },

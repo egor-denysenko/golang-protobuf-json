@@ -30,13 +30,67 @@ type scenario struct {
 	byCodec    map[string]row
 }
 
-var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "protobuf", "protobuf-arena", "vtprotobuf", "protojson"}
+var codecOrder = []string{"stdjson", "jsonv2", "goccy", "sonic", "segmentio", "easyjson", "fxamacker", "ugorji", "protobuf", "protobuf-arena", "vtprotobuf", "protojson"}
 
 var colors = map[string]string{
 	"stdjson": "#4e79a7", "jsonv2": "#76b7b2", "goccy": "#2f6fd0",
 	"sonic": "#7b7fd4", "segmentio": "#9bb7d9", "easyjson": "#5aa9e6",
+	"fxamacker": "#9467bd", "ugorji": "#c5b0d5",
 	"protobuf": "#e07b39", "vtprotobuf": "#3d9970", "protojson": "#b0a6a0",
 	"protobuf-arena": "#b23a8f",
+}
+
+// colorOf falls back to grey for codecs added to RESULTS.md before charts
+// knew about them.
+func colorOf(codec string) string {
+	if c, ok := colors[codec]; ok {
+		return c
+	}
+	return "#6b7280"
+}
+
+// hasCodec reports whether c survived reconcileCodecOrder (present in every
+// scenario of the parsed RESULTS.md).
+func hasCodec(c string) bool {
+	for _, k := range codecOrder {
+		if k == c {
+			return true
+		}
+	}
+	return false
+}
+
+// reconcileCodecOrder keeps the fixed chart order but drops codecs absent
+// from RESULTS.md (e.g. a report predating a newly added codec) and appends
+// unknown ones, so charts never render zero-valued rows.
+func reconcileCodecOrder(sc []*scenario) {
+	present := func(c string) bool {
+		for _, scen := range sc {
+			if _, ok := scen.byCodec[c]; !ok {
+				return false
+			}
+		}
+		return true
+	}
+	known := map[string]bool{}
+	var order []string
+	for _, c := range codecOrder {
+		known[c] = true
+		if present(c) {
+			order = append(order, c)
+		}
+	}
+	var extra []string
+	for _, scen := range sc {
+		for _, r := range scen.rows {
+			if !known[r.codec] && present(r.codec) {
+				extra = append(extra, r.codec)
+				known[r.codec] = true
+			}
+		}
+	}
+	sort.Strings(extra)
+	codecOrder = append(order, extra...)
 }
 
 // displayName makes the experimental entries unmissable in every chart.
@@ -243,16 +297,20 @@ func chartRoundTrip(sc []*scenario, machine, path string) error {
 			// left label runs off the panel edge into the margin
 			fill := "#374151"
 			if strings.Contains(r.codec, "arena") {
-				fill = colors[r.codec]
+				fill = colorOf(r.codec)
 			}
 			s.text(left-10, by+barH/2+4, displayName(r.codec), "end", 11.5, fill, i == 0 || strings.Contains(r.codec, "arena"))
 			bw := math.Max(logX(r.rt, lo, hi, left, right)-left, 3)
-			s.rect(left, by, bw, barH, colors[r.codec], 3)
+			s.rect(left, by, bw, barH, colorOf(r.codec), 3)
 			s.text(left+bw+7, by+barH/2+4, humanNs(r.rt), "start", 11, "#374151", i == 0)
 		}
 		y += panelH
 	}
-	footer(s, W, float64(H), "Blue = JSON · orange/green = Protobuf · magenta = arena experiment (scaled by its heap control, results/arena.txt) · grey = protojson.", machine)
+	note := "Blue = JSON · orange/green = Protobuf · magenta = arena experiment (scaled by its heap control, results/arena.txt) · grey = protojson."
+	if hasCodec("fxamacker") {
+		note = "Blue = JSON · purple = CBOR · orange/green = Protobuf · magenta = arena experiment (scaled by its heap control, results/arena.txt) · grey = protojson."
+	}
+	footer(s, W, float64(H), note, machine)
 	return s.done(path)
 }
 
@@ -267,6 +325,19 @@ func chartWireSize(sc []*scenario, machine, path string) error {
 		{"Protobuf", "protobuf", "#3d9970", false},
 		{"JSON + gzip", "stdjson", "#9bb7d9", true},
 		{"Protobuf + gzip", "protobuf", "#a7d7c5", true},
+	}
+	if hasCodec("fxamacker") {
+		series = []struct {
+			name, codec, color string
+			gz                 bool
+		}{
+			{"JSON", "stdjson", "#2f6fd0", false},
+			{"CBOR", "fxamacker", "#9467bd", false},
+			{"Protobuf", "protobuf", "#3d9970", false},
+			{"JSON + gzip", "stdjson", "#9bb7d9", true},
+			{"CBOR + gzip", "fxamacker", "#c5b0d5", true},
+			{"Protobuf + gzip", "protobuf", "#a7d7c5", true},
+		}
 	}
 	s := newSVG(W, H, "Wire size by scenario")
 	header(s, W, "Wire size — raw and gzipped (log scale, lower is better)",
@@ -300,9 +371,12 @@ func chartWireSize(sc []*scenario, machine, path string) error {
 	s.line(95, base, 1065, base, "#d1d5db", 1.2, false)
 	groupW := (1065 - 95) / float64(len(sc))
 	barW := 33.0
+	if len(series) > 4 {
+		barW = 26.0
+	}
 	for gi, scen := range sc {
 		gx := 95 + float64(gi)*groupW
-		cx := gx + (groupW-barW*float64(len(series))-6*3)/2
+		cx := gx + (groupW-barW*float64(len(series))-6*float64(len(series)-1))/2
 		for si, sr := range series {
 			r := scen.byCodec[sr.codec]
 			v := r.wire
@@ -366,14 +440,14 @@ func chartSpeedup(sc []*scenario, machine, path string) error {
 	}
 	for i, c := range codecOrder {
 		y := top + float64(i)*cellH
-		s.rect(left-156, y+cellH/2-6, 12, 12, colors[c], 2)
+		s.rect(left-156, y+cellH/2-6, 12, 12, colorOf(c), 2)
 		label := map[string]string{"protobuf-arena": "ARENA (EXP.)"}[c]
 		if label == "" {
 			label = c
 		}
 		labFill := "#111827"
 		if strings.Contains(c, "arena") {
-			labFill = colors[c]
+			labFill = colorOf(c)
 		}
 		s.text(left-138, y+cellH/2+4, label, "start", 12, labFill, c == "vtprotobuf" || strings.Contains(c, "arena"))
 		for j, scen := range sc {
@@ -440,11 +514,11 @@ func chartMemory(sc []*scenario, machine, path string) error {
 			by := top + float64(i)*(barH+gap)
 			fill := "#374151"
 			if strings.Contains(c, "arena") {
-				fill = colors[c]
+				fill = colorOf(c)
 			}
 			s.text(left-10, by+barH/2+4, displayName(c), "end", 11.5, fill, strings.Contains(c, "arena"))
 			bw := math.Max(logX(math.Max(r.mAllocs, 1), lo, hi, left, right)-left, 3)
-			s.rect(left, by, bw, barH, colors[c], 3)
+			s.rect(left, by, bw, barH, colorOf(c), 3)
 			s.text(left+bw+7, by+barH/2+4, fmt.Sprintf("%.0f allocs · %s", r.mAllocs, humanBytes(r.mB)), "start", 10.5, "#374151", false)
 		}
 		y += panelH
@@ -592,6 +666,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	reconcileCodecOrder(sc)
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

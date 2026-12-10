@@ -96,26 +96,29 @@ benchmarks run without `protoc`. To regenerate after editing
 
 | Codec | Module | Impl. approach |
 |---|---|---|
-| `stdjson` | `encoding/json` (stdlib) | reflection |
-| `jsonv2` | `encoding/json/v2` (stdlib, Go 1.27) | reflection (rewritten) |
-| `goccy` | `github.com/goccy/go-json` v0.12.0 | reflection + cached encoders |
-| `sonic` | `github.com/bytedance/sonic` v1.15.5 | JIT/asm-accelerated |
-| `segmentio` | `github.com/segmentio/encoding/json` v0.5.4 | reflection + asm helpers |
-| `easyjson` | `github.com/mailru/easyjson` v0.9.2 | code generation |
-| `fxamacker` | `github.com/fxamacker/cbor/v2` v2.10.0 | reflection, CBOR output |
-| `ugorji` | `github.com/ugorji/go/codec` v1.3.2 (CBOR handle) | reflection + cached type plans, CBOR output |
-| `protobuf` | `google.golang.org/protobuf` v1.36.12 | reflection (official) |
-| `protobuf-arena` **(experimental)** | patched `google.golang.org/protobuf` v1.36.12 + `GOEXPERIMENT=arenas` (separate `arena/` module) | reflection + arena allocation |
-| `vtprotobuf` | `github.com/planetscale/vtprotobuf` v0.6.0 | code generation |
-| `protojson` | `google.golang.org/protobuf/encoding/protojson` | reflection, JSON output |
+| `stdjson` | [`encoding/json`](https://pkg.go.dev/encoding/json) (stdlib) | reflection |
+| `jsonv2` | [`encoding/json/v2`](https://pkg.go.dev/encoding/json/v2) (stdlib, Go 1.27) | reflection (rewritten) |
+| `goccy` | [`github.com/goccy/go-json`](https://github.com/goccy/go-json) v0.12.0 | reflection + cached encoders |
+| `sonic` | [`github.com/bytedance/sonic`](https://github.com/bytedance/sonic) v1.15.5 | JIT/asm-accelerated |
+| `segmentio` | [`github.com/segmentio/encoding/json`](https://github.com/segmentio/encoding) v0.5.4 | reflection + asm helpers |
+| `easyjson` | [`github.com/mailru/easyjson`](https://github.com/mailru/easyjson) v0.9.2 | code generation |
+| `fxamacker` | [`github.com/fxamacker/cbor/v2`](https://github.com/fxamacker/cbor) v2.10.0 | reflection, CBOR output |
+| `ugorji` | [`github.com/ugorji/go/codec`](https://github.com/ugorji/go) v1.3.2 (CBOR handle) | reflection + cached type plans, CBOR output |
+| `protobuf` | [`google.golang.org/protobuf`](https://github.com/protocolbuffers/protobuf-go) v1.36.12 | reflection (official) |
+| `protobuf-arena` **(experimental)** | [patched `google.golang.org/protobuf`](https://github.com/tillknuesting/protobuf/tree/go-arena-experiment/experiments/go-arena) v1.36.12 + `GOEXPERIMENT=arenas` (separate `arena/` module) | reflection + arena allocation |
+| `vtprotobuf` | [`github.com/planetscale/vtprotobuf`](https://github.com/planetscale/vtprotobuf) v0.6.0 | code generation |
+| `protojson` | [`google.golang.org/protobuf/encoding/protojson`](https://pkg.go.dev/google.golang.org/protobuf/encoding/protojson) | reflection, JSON output |
 
-Deliberately excluded: `gogo/protobuf` and `json-iterator` (both
-unmaintained), and `github.com/golang/protobuf` v1 (a shim over the
-official runtime, so identical performance). MessagePack is out of
-scope; CBOR is covered by `fxamacker` and `ugorji` (see
+Deliberately excluded: [`gogo/protobuf`](https://github.com/gogo/protobuf)
+and [`json-iterator`](https://github.com/json-iterator/go) (both
+unmaintained), and [`github.com/golang/protobuf`](https://github.com/golang/protobuf)
+v1 (a shim over the official runtime, so identical performance).
+MessagePack is out of scope; CBOR is covered by `fxamacker` and
+`ugorji` (see
 [CBOR results](#cbor-binary-without-a-schema)). Code-generated CBOR
-(`whyrusleeping/cbor-gen`, the Filecoin/IPFS library) is excluded
-because its type model has no floats — it cannot carry Telemetry.
+([`whyrusleeping/cbor-gen`](https://github.com/whyrusleeping/cbor-gen),
+the Filecoin/IPFS library) is excluded because its type model has no
+floats — it cannot carry Telemetry.
 
 ### Scenarios (5) — same logical data in all formats
 
@@ -396,8 +399,9 @@ no CBOR equivalent.
 ## Wire size under modern compression (zstd, s2, lz4, brotli)
 
 `TestWireSizesCompressed` re-measures the same JSON / CBOR / Protobuf
-bytes under zstd (3 levels, klauspost/compress v1.20.5), s2, lz4
-(pierrec/lz4/v4 v4.1.35) and brotli quality 11 (andybalholm/brotli
+bytes under zstd (3 levels, [`klauspost/compress`](https://github.com/klauspost/compress)
+v1.20.5), s2, lz4 ([`pierrec/lz4/v4`](https://github.com/pierrec/lz4))
+and brotli quality 11 ([`andybalholm/brotli`](https://github.com/andybalholm/brotli)
 v1.3.0) against the gzip baseline. Raw output:
 [results/wire-compression.txt](results/wire-compression.txt); sizes are
 exact (Protobuf/CBOR map order is nondeterministic by default, so their
@@ -496,17 +500,17 @@ make arena-bench                                     # -> results/arena.txt
 
 | Situation | Pick | Why (measured) |
 |---|---|---|
-| Public/browser-facing HTTP API | JSON (`stdjson`, `goccy` or `sonic`) | debuggability and ecosystem; JSON is the native client format |
-| Internal JSON service on amd64, want a free 2–3× | `sonic` (or `goccy` if portability matters) | sonic wins 4/5 round-trips here; goccy wins MediumOrder, is pure Go, 2 marshal allocs |
-| Internal RPC/events, CPU-bound | Protobuf + **vtprotobuf** | 1.1–2.2× over best JSON, 2.6–5.9× over stdlib; official runtime alone does *not* deliver this |
-| Numeric/telemetry/streaming data | Protobuf (either runtime) | 4.9–14.5× over JSON; packed scalars; CBOR only closes ~⅓ of the gap |
-| Bandwidth-bound, uncompressed | Protobuf | 50–70% of JSON size on structured data |
+| Public/browser-facing HTTP API | JSON ([`stdjson`](https://pkg.go.dev/encoding/json), [`goccy`](https://github.com/goccy/go-json) or [`sonic`](https://github.com/bytedance/sonic)) | debuggability and ecosystem; JSON is the native client format |
+| Internal JSON service on amd64, want a free 2–3× | [`sonic`](https://github.com/bytedance/sonic) (or [`goccy`](https://github.com/goccy/go-json) if portability matters) | sonic wins 4/5 round-trips here; goccy wins MediumOrder, is pure Go, 2 marshal allocs |
+| Internal RPC/events, CPU-bound | [Protobuf](https://github.com/protocolbuffers/protobuf-go) + **[vtprotobuf](https://github.com/planetscale/vtprotobuf)** | 1.1–2.2× over best JSON, 2.6–5.9× over stdlib; official runtime alone does *not* deliver this |
+| Numeric/telemetry/streaming data | [Protobuf](https://github.com/protocolbuffers/protobuf-go) (either runtime) | 4.9–14.5× over JSON; packed scalars; CBOR only closes ~⅓ of the gap |
+| Bandwidth-bound, uncompressed | [Protobuf](https://github.com/protocolbuffers/protobuf-go) | 50–70% of JSON size on structured data |
 | Bandwidth-bound, already gzip/zstd | either format | compressed sizes within a few %, JSON sometimes smaller |
-| No schema, but binary + self-describing (COSE, constrained devices) | CBOR (`fxamacker` to marshal lean, `ugorji` to decode fast) | 81–92% of JSON raw; CPU is a sidegrade vs good JSON — pick it for format properties, not speed |
-| Want the smallest wire, CPU to spare (cold path) | brotli-11 over any format | smallest in every measured cell, 15–45% under gzip |
+| No schema, but binary + self-describing (COSE, constrained devices) | CBOR ([`fxamacker`](https://github.com/fxamacker/cbor) to marshal lean, [`ugorji`](https://github.com/ugorji/go) to decode fast) | 81–92% of JSON raw; CPU is a sidegrade vs good JSON — pick it for format properties, not speed |
+| Want the smallest wire, CPU to spare (cold path) | [brotli-11](https://github.com/andybalholm/brotli) over any format | smallest in every measured cell, 15–45% under gzip |
 | Logs you must read by eye | JSON | Protobuf saves only 7% here anyway; CBOR only 8% |
-| Debugging/printing a proto | `protojson` | correct tool — just never on a hot path (0.3–0.6× stdlib speed) |
-| Schema evolution across many services/languages | Protobuf | not a perf argument: field-number discipline, unknown-field tolerance, codegen in every language |
+| Debugging/printing a proto | [`protojson`](https://pkg.go.dev/google.golang.org/protobuf/encoding/protojson) | correct tool — just never on a hot path (0.3–0.6× stdlib speed) |
+| Schema evolution across many services/languages | [Protobuf](https://github.com/protocolbuffers/protobuf-go) | not a perf argument: field-number discipline, unknown-field tolerance, codegen in every language |
 
 Non-performance factors that usually dominate the format decision:
 human readability and `curl`-ability (JSON), schema registry and

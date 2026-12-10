@@ -94,12 +94,16 @@ def human(ns):
 ROWS = [
     ("vtprotobuf", "VTPROTOBUF", "protobuf"),
     ("goccy", "GOCCY · JSON", "json"),
-    ("easyjson", "EASYJSON", "json"),
     ("sonic", "SONIC · JSON", "json"),
+    ("easyjson", "EASYJSON", "json"),
     ("protobuf", "PROTOBUF (OFFICIAL)", "protobuf"),
     ("protobuf-arena", "PROTOBUF-ARENA (EXP.)", "arena"),
+    ("fxamacker", "FXAMACKER · CBOR", "cbor"),
     ("stdjson", "ENCODING/JSON", "json"),
 ]
+
+CBOR = (148, 103, 189)
+CBOR_LIGHT = (197, 176, 213)
 
 STATS = [
     ("16×", "NUMERIC PAYLOADS", "protobuf vs stdlib JSON\non telemetry data"),
@@ -138,7 +142,7 @@ def gradient_bar(draw, x, y, w, h, c_left, c_right):
 # --- single scene ---------------------------------------------------------
 
 BAR_X, BAR_W = 304, 428
-TOP, ROW_H, BAR_H = 200, 44, 26
+TOP, ROW_H, BAR_H = 200, 40, 26
 STATS_X = 902
 
 
@@ -149,25 +153,27 @@ def base():
         d.line([(gx, 0), (gx, H)], fill=(242, 242, 242))
     d.rectangle([0, 0, W, 4], fill=BLACK)
     track(d, (40, 24), "GO // PERFORMANCE BENCHMARKS", mono(17, 700), BLACK, 3)
-    d.text((W - 40, 24), "GO 1.27 · RASPBERRY PI 4 · ARM64", font=mono(13, 500), fill=GREY, anchor="ra")
-    d.text((38, 54), "JSON vs PROTOBUF IN GO.", font=inter(52, 800), fill=BLACK)
+    d.text((W - 40, 24), "GO 1.27 · RYZEN 7 5700U · AMD64", font=mono(13, 500), fill=GREY, anchor="ra")
+    d.text((38, 54), "JSON · CBOR vs PROTOBUF IN GO.", font=inter(50, 800), fill=BLACK)
     d.rectangle([40, 128, 150, 134], fill=CYAN)
     track(d, (40, 150), "ROUND-TRIP TIME — E-COMMERCE ORDER · 968 B JSON · SHORTER IS FASTER", mono(15, 700), TEAL, 1)
     # legend, static
-    lx = BAR_X + BAR_W - 196
-    d.rectangle([lx, TOP - 28, lx + 12, TOP - 16], fill=CYAN_DARK)
-    d.text((lx + 18, TOP - 30), "PROTOBUF", font=mono(12, 700), fill=CYAN_DARK)
-    d.rectangle([lx + 118, TOP - 28, lx + 130, TOP - 16], fill=DARKGREY)
-    d.text((lx + 136, TOP - 30), "JSON", font=mono(12, 700), fill=GREY)
+    lx = BAR_X + BAR_W - 296
+    d.rectangle([lx, TOP - 28, lx + 12, TOP - 16], fill=CBOR)
+    d.text((lx + 18, TOP - 30), "CBOR", font=mono(12, 700), fill=CBOR)
+    d.rectangle([lx + 118, TOP - 28, lx + 130, TOP - 16], fill=CYAN_DARK)
+    d.text((lx + 136, TOP - 30), "PROTOBUF", font=mono(12, 700), fill=CYAN_DARK)
+    d.rectangle([lx + 236, TOP - 28, lx + 248, TOP - 16], fill=DARKGREY)
+    d.text((lx + 254, TOP - 30), "JSON", font=mono(12, 700), fill=GREY)
     for frac in (0.25, 0.5, 0.75, 1.0):
         gx = BAR_X + BAR_W * frac
-        d.line([(gx, TOP - 8), (gx, TOP + ROW_H * 7 - 16)], fill=GRID)
+        d.line([(gx, TOP - 8), (gx, TOP + ROW_H * len(ROWS) - 16)], fill=GRID)
     # stats column divider + heading, static
     d.line([(872, 196), (872, 500)], fill=GRID, width=2)
     track(d, (STATS_X, 178), "ALSO MEASURED", mono(13, 700), GREY, 2)
     # footer, static for the whole animation
     d.rectangle([0, 552, W, H], fill=BLACK)
-    track(d, (40, 568), "FULL BENCHMARKS — 9 CODECS × 5 PAYLOADS", mono(15, 700), MINT, 1)
+    track(d, (40, 568), "FULL BENCHMARKS — 11 CODECS × 5 PAYLOADS", mono(15, 700), MINT, 1)
     d.text((40, 594), "github.com/egor-denysenko/golang-protobuf-json", font=mono(17, 700), fill=WHITE)
     d.text((W - 40, 594), "OPEN DATA · REPRODUCIBLE", font=mono(13, 500), fill=(170, 170, 170), anchor="ra")
     return img
@@ -186,6 +192,8 @@ def draw_scene(vals, maxv, bar_prog, hi_alpha, caption_p, stat_prog, pulse=0.0):
         if bw > 2:
             if fam == "arena":
                 gradient_bar(d, BAR_X, y, bw, BAR_H, (178, 58, 143), (227, 154, 195))
+            elif fam == "cbor":
+                gradient_bar(d, BAR_X, y, bw, BAR_H, CBOR, CBOR_LIGHT)
             elif fam == "protobuf":
                 gradient_bar(d, BAR_X, y, bw, BAR_H, CYAN_DARK, MINT)
             else:
